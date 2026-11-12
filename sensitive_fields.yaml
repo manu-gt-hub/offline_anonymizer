@@ -1,0 +1,255 @@
+# =============================================================================
+# Sensitive fields configuration - shared by anonymize.py and verify.py
+# =============================================================================
+# Everything that is considered personal/sensitive data is defined here, for
+# PDFs and text files (free text) and for Excel/CSV files (free text + whole
+# columns). Detection is purely rule-based: no LLM, no ML model, no network.
+#
+# Regexes are Python `re` syntax. Use single-quoted YAML strings so
+# backslashes are literal (a literal single quote is written as '').
+# `{{NAME}}` is replaced by the entry NAME from `definitions` or `gazetteers`;
+# every gazetteer also gets an upper-case twin `{{NAME_UPPER}}`.
+# See docs/configuration.md for the full reference.
+# =============================================================================
+
+# Types listed here are NOT anonymized (and not checked by verify.py),
+# e.g. [FECHA, IMPORTE] to keep dates and money amounts visible.
+disabled_types: []
+
+# Types whose value, once detected, is searched literally across the whole
+# file (a name found after "D." is also hidden in the signature line).
+propagate: [PERSONA, EMPRESA, DOMICILIO, LUGAR, CARGO]
+
+# Each name/surname of a detected PERSONA (with at least this many letters) is
+# also propagated, so "la Sra. Martínez" gets the label of the full name.
+name_part_min_length: 4
+
+pdf:
+  # Embedded images may be signatures, ID scans, photos or scanned pages.
+  remove_images: true
+
+# Excel/CSV columns whose header is unknown are still treated as sensitive if
+# at least `min_ratio` of their (at least `min_values`) values are each one
+# single sensitive item (a DNI, a phone number, a full name...).
+excel_content_detection:
+  enabled: true
+  min_ratio: 0.6
+  min_values: 2
+
+verification:
+  # Original values shorter than this are not searched literally in the output
+  # (an age "35" legitimately appears in "35 horas").
+  min_value_length: 4
+
+# -----------------------------------------------------------------------------
+# Reusable regex fragments
+# -----------------------------------------------------------------------------
+definitions:
+  UPPER: 'A-ZÁÉÍÓÚÑÜ'
+  LOWER: 'a-záéíóúñü'
+  # Capitalized words that are never part of a person's name.
+  NOT_A_NAME: '(?!(?:Fdo|Don|Doña|Dña|Sr|Sra|Srta|Por|Con|En|El|La|Los|Las|Del|Y|Calle|Avenida|Plaza|Paseo|Hospital|Colegio|Banco|Universidad|San|Santa|Santo|Real|Ley|Mayor)\b)'
+  NAME_WORD: '{{NOT_A_NAME}}[{{UPPER}}][{{LOWER}}]+'
+  NAME_WORD_UPPER: '(?!(?:FDO|DON|DOÑA|POR|CON|EN|EL|LA|LOS|LAS|DEL|Y|DE)\b)[{{UPPER}}]{2,}'
+  NAME_LINK: '(?:(?:de|del|de la|de los|y)\s+)'
+  PLACE: '[{{UPPER}}][{{LOWER}}]+(?:[\s-]+(?:(?:de|del|de la|de los|de las|la|el)\s+)?[{{UPPER}}][{{LOWER}}]+){0,3}'
+  MONTHS: '(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)'
+  # Job title head words (regex alternatives, joined with "|").
+  JOB_TITLES:
+    - 'Director|Directora|Gerente|Administrador|Administradora|Consejer[oa] Delegad[oa]'
+    - 'Presidente|Presidenta|Vicepresidente|Vicepresidenta|Secretari[oa]|Tesorer[oa]|Apoderad[oa]'
+    - 'Analista|Desarrollador|Desarrolladora|Programador|Programadora|Ingenier[oa]|T[ée]cnic[oa]'
+    - 'Jef[ea]|Responsable|Coordinador|Coordinadora|Supervisor|Supervisora|Encargad[oa]'
+    - 'Consultor|Consultora|Abogad[oa]|Contable|Auditor|Auditora|Auxiliar|Administrativ[oa]'
+    - 'Gestor|Gestora|Operari[oa]|Dependienta?|Médic[oa]|Enfermer[oa]|Profesor|Profesora'
+    - 'Arquitect[oa]|Diseñador|Diseñadora|Becari[oa]|Asesor|Asesora|Delegad[oa]'
+
+# -----------------------------------------------------------------------------
+# Word lists (escaped and matched as whole words, case-sensitive)
+# -----------------------------------------------------------------------------
+gazetteers:
+  # Spanish provinces, capitals, autonomous communities, large municipalities
+  # and common countries.
+  LOCATIONS: [
+    Álava, Araba, Vitoria, Gasteiz, Albacete, Alicante, Alacant, Elche, Benidorm, Torrevieja,
+    Almería, Asturias, Oviedo, Gijón, Avilés, Ávila, Badajoz, Mérida, Barcelona, Badalona,
+    Hospitalet de Llobregat, Terrassa, Sabadell, Mataró, Burgos, Cáceres, Cádiz,
+    Jerez de la Frontera, Algeciras, Cantabria, Santander, Castellón, Castelló, Ciudad Real,
+    Córdoba, A Coruña, La Coruña, Santiago de Compostela, Ferrol, Vigo, Cuenca, Girona, Gerona,
+    Granada, Guadalajara, Gipuzkoa, Guipúzcoa, San Sebastián, Donostia, Huelva, Huesca,
+    Illes Balears, Islas Baleares, Baleares, Palma de Mallorca, Mallorca, Menorca, Ibiza, Jaén,
+    León, Lleida, Lérida, Lugo, Madrid, Alcalá de Henares, Móstoles, Fuenlabrada, Leganés,
+    Getafe, Alcorcón, Torrejón de Ardoz, Parla, Alcobendas, Las Rozas, Pozuelo de Alarcón,
+    Málaga, Marbella, Murcia, Cartagena, Lorca, Navarra, Pamplona, Iruña, Ourense, Orense,
+    Palencia, Las Palmas, Gran Canaria, Pontevedra, La Rioja, Logroño, Salamanca,
+    Santa Cruz de Tenerife, Tenerife, Segovia, Sevilla, Dos Hermanas, Soria, Tarragona, Reus,
+    Teruel, Toledo, Talavera de la Reina, Valencia, València, Valladolid, Bizkaia, Vizcaya,
+    Bilbao, Barakaldo, Zamora, Zaragoza, Ceuta, Melilla, Andalucía, Aragón, Cataluña,
+    Catalunya, Galicia, Extremadura, Castilla y León, Castilla-La Mancha, Comunidad de Madrid,
+    Comunidad Valenciana, País Vasco, Euskadi, Canarias, Islas Canarias, Región de Murcia,
+    Principado de Asturias, España, Portugal, Francia, Marruecos, Rumanía, Colombia, Ecuador,
+    Venezuela, Argentina, Perú, México, Italia, Alemania, Reino Unido,
+  ]
+  # Frequent first names that are not common words: also detected on their own.
+  FIRST_NAMES: [
+    Antonio, Manuel, José, Francisco, David, Juan, Javier, Daniel, Carlos, Jesús, Alejandro,
+    Miguel, Rafael, Pablo, Pedro, Sergio, Fernando, Jorge, Luis, Alberto, Álvaro, Adrián,
+    Diego, Raúl, Iván, Rubén, Enrique, Óscar, Ramón, Andrés, Vicente, Joaquín, Santiago,
+    Víctor, Eduardo, Roberto, Mario, Marcos, Ignacio, Hugo, Jaime, Alfonso, Gonzalo, Ricardo,
+    Emilio, Julián, Guillermo, Martín, Nicolás, Agustín, Lucas, Mateo, Leo, Gabriel, Samuel,
+    Ismael, Aitor, Iker, Unai, Jordi, Xavier, Sebastián, Felipe, Esteban, Gregorio, Lorenzo,
+    Ahmed, Mohamed, Youssef, Omar, Ali, Ion, Andrei, Mihai, Wei,
+    María, Carmen, Ana, Isabel, Laura, Cristina, Marta, Lucía, Francisca, Elena, Antonia,
+    Sara, Paula, Raquel, Manuela, Beatriz, Patricia, Julia, Silvia, Andrea, Irene, Alba, Rosa,
+    Mónica, Nuria, Sonia, Alicia, Marina, Sandra, Susana, Yolanda, Inmaculada, Montserrat,
+    Rocío, Natalia, Claudia, Eva, Noelia, Verónica, Carolina, Lorena, Ángela, Teresa, Sofía,
+    Martina, Valeria, Daniela, Carla, Nerea, Ainhoa, Leire, Itziar, Begoña, Miren, Núria,
+    Montse, Mercè, Fátima, Amina, Ioana, Elena, Olga, Tatiana, Lidia, Esther, Miriam, Celia,
+    Adriana, Gema, Nieves, Encarnación, Josefa, Margarita, Lourdes, Inés, Clara, Noemí,
+  ]
+  # First names that are also common words/places: only detected when
+  # followed by a surname.
+  FIRST_NAMES_AMBIGUOUS: [
+    Mar, Sol, Luz, Paz, Cruz, Victoria, Gloria, Ángeles, Pilar, Dolores, Mercedes, Rosario,
+    Concepción, Asunción, Soledad, Esperanza, Consuelo, Amparo, Remedios, Trinidad, Reyes,
+    Ángel, Salvador, Pastor, Blanca, Paloma, Estrella, Aurora, Alma,
+  ]
+  # Frequent Spanish surnames (place names excluded, they are in LOCATIONS).
+  SURNAMES: [
+    García, Rodríguez, González, Fernández, López, Martínez, Sánchez, Pérez, Gómez, Martín,
+    Jiménez, Ruiz, Hernández, Díaz, Moreno, Muñoz, Álvarez, Romero, Alonso, Gutiérrez,
+    Navarro, Torres, Domínguez, Vázquez, Ramos, Gil, Ramírez, Serrano, Blanco, Molina,
+    Morales, Suárez, Ortega, Delgado, Castro, Ortiz, Rubio, Marín, Sanz, Núñez, Iglesias,
+    Medina, Garrido, Cortés, Castillo, Santos, Lozano, Guerrero, Cano, Prieto, Méndez, Cruz,
+    Calvo, Gallego, Vidal, Herrera, Márquez, Peña, Flores, Cabrera, Campos, Vega, Fuentes,
+    Carrasco, Diez, Caballero, Reyes, Nieto, Aguilar, Pascual, Santana, Herrero, Lorenzo,
+    Montero, Hidalgo, Giménez, Ibáñez, Ferrer, Durán, Santiago, Benítez, Mora, Vicente,
+    Vargas, Arias, Carmona, Crespo, Román, Pastor, Soto, Sáez, Velasco, Moya, Soler, Parra,
+    Esteban, Bravo, Gallardo, Rojas, Pardo, Merino, Franco, Espinosa, Izquierdo, Lara,
+    Rivas, Silva, Rivera, Casado, Arroyo, Redondo, Camacho, Rey, Vera, Otero, Luque, Galán,
+    Montes, Ríos, Sierra, Segura, Carrillo, Marcos, Marti, Soriano, Mendoza, Robles, Bernal,
+    Vila, Valero, Palacios, Pereira, Benito, Varela, Macías, Guerra, Mateo, Bueno,
+    Haddad, Benali, El Amrani, Popescu, Ionescu, Wang, Zhang, Li,
+  ]
+
+# -----------------------------------------------------------------------------
+# Free-text patterns (PDF text, text files and Excel/CSV text cells)
+# -----------------------------------------------------------------------------
+# If a regex has named groups (v, v2, ...) only the first matching group is
+# anonymized; the rest is context. Order matters: when two matches overlap,
+# the pattern listed first wins, so specific identifiers go before generic ones.
+patterns:
+  # --- Online identifiers ---
+  - {type: EMAIL, regex: '[\w.+-]+@[\w-]+(?:\.[\w-]+)+'}
+  - {type: URL, regex: '\b(?:https?://|www\.)[^\s,;()<>]+[^\s,;.()<>]'}
+  - {type: USUARIO, regex: '(?<![\w.@])@[A-Za-z0-9_]{3,30}\b'}                  # social media handle
+  - {type: IP, regex: '\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b'}
+  - {type: MAC, regex: '\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b'}
+  - {type: COORDENADAS, regex: '-?\b\d{1,2}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}\b'}     # GPS lat, lon
+  # --- Financial ---
+  - {type: IBAN, regex: '\b[A-Z]{2}\d{2}(?:[\s-]?[A-Z0-9]{4}){4,7}(?:[\s-]?[A-Z0-9]{1,3})?\b'}
+  - {type: BIC, regex: '(?i:bic|swift)\s*:?\s*(?P<v>[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b'}
+  - {type: TARJETA, regex: '\b(?:\d{4}[\s-]?){3}\d{4}\b'}                      # credit/debit card
+  - {type: CUENTA, regex: '\b\d{4}[\s-]?\d{4}[\s-]?\d{2}[\s-]?\d{10}\b'}       # old 20-digit account
+  # --- Social security ---
+  - {type: NSS, regex: '(?<![\d/])\d{2}[/\s-]?\d{8}[/\s-]?\d{2}(?![\d/])'}      # affiliation number
+  - {type: CCC, regex: '(?<![\d/])\d{2}[/\s-]?\d{7}[/\s-]?\d{2}(?![\d/])'}      # employer account code
+  # --- Identity documents ---
+  - {type: DNI, regex: '\b\d{8}[\s-]?[A-HJ-NP-TV-Z]\b'}
+  - {type: DNI, regex: '\b\d{1,2}\.\d{3}\.\d{3}[\s-]?[A-HJ-NP-TV-Z]\b'}            # 12.345.678-Z
+  - {type: NIE, regex: '\b[XYZ][\s-]?\d{7}[\s-]?[A-HJ-NP-TV-Z]\b'}
+  - {type: NIF, regex: '\b[KLM]\d{7}[A-Z]\b'}
+  - {type: CIF, regex: '\b[ABCDEFGHJNPQRSUVW][\s-]?\d{7}[0-9A-J]\b'}
+  - {type: PASAPORTE, regex: '(?i:pasaporte)\D{0,20}?(?P<v>[A-Z]{2,3}\d{6,7})'}
+  - type: ID_EMPLEADO     # employee number after a context phrase
+    regex: '(?i:n[ºo°]?\.?\s*(?:de\s+)?emplead[oa]|id\.?\s*(?:de\s+)?emplead[oa]|c[óo]digo\s+(?:de\s+)?emplead[oa]|legajo)\s*:?\s*(?P<v>[A-Z0-9][A-Z0-9-]{2,})'
+  # --- Vehicles ---
+  - {type: MATRICULA, regex: '\b\d{4}[\s-]?[BCDFGHJKLMNPRSTVWXYZ]{3}\b'}         # 1234 BCD
+  - {type: MATRICULA, regex: '\b[A-Z]{1,2}-\d{4}-[A-Z]{1,2}\b'}                  # M-1234-AB
+  # --- Phones ---
+  - {type: TELEFONO, regex: '(?<![\w/])(?:\+34[\s-]?|0034[\s-]?)?[6789]\d{2}(?:[\s.-]?\d{3}){2}(?![\w/])'}
+  - {type: TELEFONO, regex: '(?<![\w/])(?:\+34[\s-]?|0034[\s-]?)?[6789]\d{2}(?:[\s.-]\d{2}){3}(?![\w/])'}
+  - {type: TELEFONO, regex: '(?<![\w/])\+(?!34)\d{1,3}(?:[\s-]?\d{2,4}){2,5}(?![\w/])'}
+  # --- Dates (date of birth before generic dates) ---
+  - type: NACIMIENTO
+    regex: '(?i:nacimiento|nacid[oa]|naci[óo])\D{0,25}?(?P<v>\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}\s+de\s+(?i:{{MONTHS}})\s+de\s+\d{4})'
+  - {type: FECHA, regex: '\b\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})\b'}
+  - {type: FECHA, regex: '\b\d{4}-\d{2}-\d{2}\b'}
+  - {type: FECHA, regex: '\b\d{1,2}\s+de\s+(?i:{{MONTHS}})(?:\s+(?:de|del)\s+\d{4})?\b'}
+  - {type: FECHA, regex: '\b(?i:{{MONTHS}})\s+(?:de|del)\s+\d{4}\b'}
+  # --- People (with context) ---
+  - type: PERSONA        # name after a title or a signature
+    regex: '(?:\bD\.|\bDña\.|\bDª|\bDon|\bDoña|\bSr\.|\bSra\.|\bSrta\.|Fdo\.:?|Firmado:?)\s+(?P<v>{{NAME_WORD}}(?:\s+{{NAME_LINK}}?{{NAME_WORD}}){0,3})'
+  - type: PERSONA        # "Nombre: ...", "Contacto de emergencia: ...", "EL TRABAJADOR: ..."
+    regex: '(?i:nombre(?: y apellidos)?|apellidos|titular|trabajador[a]?|emplead[oa]|representante|contacto(?: de emergencia)?|persona de contacto)\s*:\s*(?P<v>{{NAME_WORD}}(?:\s+{{NAME_LINK}}?{{NAME_WORD}}){1,3}|{{NAME_WORD_UPPER}}(?:\s+(?:DE\s+|DEL\s+)?{{NAME_WORD_UPPER}}){1,3})'
+  - {type: EDAD, regex: '(?i:edad de|de edad)\s+(?P<v>\d{1,3})\s+años|(?P<v2>\d{1,3})\s+años\s+de\s+edad'}
+  - {type: NACIONALIDAD, regex: '(?i:nacionalidad)\s*:?\s*(?P<v>[{{LOWER}}{{UPPER}}]+)'}
+  - {type: ESTADO_CIVIL, regex: '(?i:estado civil)\s*:?\s*(?P<v>[a-zá-ú]+(?:/[a-z])?)'}
+  - type: CARGO          # job titles ("Director de Recursos Humanos")
+    regex: '(?P<v>\b(?:{{JOB_TITLES}})(?:\s+(?:(?:de|del|de la|de los|en)\s+)?[{{UPPER}}][\w{{LOWER}}]+){0,4})'
+  - type: CARGO          # lowercase job titles after a context phrase
+    regex: '(?i:en calidad de|categoría profesional de|puesto de)\s+(?P<v>[{{LOWER}}{{UPPER}}]+(?:\s+(?:de|del|de la)?\s*[{{LOWER}}{{UPPER}}]+){0,3}?)(?=[,.;]|\s+y\s|\s+dentro)'
+  # --- Organisations ---
+  - type: EMPRESA        # company names ending in S.L. / S.A. / S.L.U. / S.Coop.
+    regex: '(?P<v>(?:[{{UPPER}}][\w{{LOWER}}&-]*\s+){1,5}S\.\s?(?:L|A|Coop)\.(?:\s?U\.|\s?L\.|\s?P\.)?)'
+  # --- Addresses and places ---
+  - type: DOMICILIO
+    regex: '(?P<v>(?:C/|Calle|Avenida|Avda\.|Av\.|Plaza|Pza\.|Paseo|Pº|Camino|Ronda|Carretera|Ctra\.|Travesía|Glorieta|Urbanización|Urb\.|Polígono|Pol\.)\s+(?:[\w{{LOWER}}{{UPPER}}''.-]+\s+){0,6}?(?:n[ºo°]\.?\s*)?\d+[A-Za-z]?(?:,\s*\d+\s*[ºª°]\s*[A-Z]?\b)?)'
+  - {type: CP, regex: '(?i:c\.?\s?p\.?|código postal)\s*:?\s*(?P<v>\d{5})'}
+  - {type: CP, regex: '\b(?P<v>(?:0[1-9]|[1-4]\d|5[0-2])\d{3})\b(?=,?\s+[{{UPPER}}])'}
+  - {type: LUGAR, regex: '\b(?:0[1-9]|[1-4]\d|5[0-2])\d{3},?\s+(?P<v>{{PLACE}})'}     # city after a postal code
+  - {type: LUGAR, regex: '(?:^|[.;]\s+)En\s+(?P<v>{{PLACE}}),\s+a\s+\d'}               # "En Madrid, a 3 de..."
+  - type: LUGAR
+    regex: '(?i:nacid[oa]|vecin[oa]|natural|residente|reside|domiciliad[oa]|localidad|municipio|provincia|ciudad)\s+(?:en|de)\s+(?P<v>{{PLACE}})'
+  - {type: LUGAR, regex: '(?<![\w{{LOWER}}{{UPPER}}])(?:{{LOCATIONS}})(?![\w{{LOWER}}{{UPPER}}])'}
+  # --- People without context (word lists; after places so "Santa Cruz" is a place) ---
+  - type: PERSONA        # known first name + capitalized surname(s): "Marta Ruiz Navarro"
+    regex: '(?<!\w)(?:{{FIRST_NAMES}}|{{FIRST_NAMES_AMBIGUOUS}})(?:\s+(?:{{FIRST_NAMES}}))?(?:\s+{{NAME_LINK}}?{{NAME_WORD}}){1,3}(?!\w)'
+  - type: PERSONA        # same in capitals: "CARLOS FERNÁNDEZ LÓPEZ"
+    regex: '(?<!\w)(?:{{FIRST_NAMES_UPPER}}|{{FIRST_NAMES_AMBIGUOUS_UPPER}})(?:\s+(?:DE\s+|DEL\s+)?{{NAME_WORD_UPPER}}){1,3}(?!\w)'
+  - type: PERSONA        # capitalized word + known surname: "Pedro Martínez"
+    regex: '(?<!\w){{NAME_WORD}}\s+{{NAME_LINK}}?(?:{{SURNAMES}})(?:\s+{{NAME_LINK}}?(?:{{SURNAMES}}))?(?!\w)'
+  - type: PERSONA        # initials + known surname: "J. Ortega", "M. J. Sánchez Pérez"
+    regex: '(?<!\w)[{{UPPER}}]\.\s?(?:[{{UPPER}}]\.\s?)?(?:{{SURNAMES}})(?:\s+(?:{{SURNAMES}}))?(?!\w)'
+  - {type: PERSONA, regex: '(?<!\w)(?:{{FIRST_NAMES}})(?!\w)'}                     # first name alone
+  # --- Money ---
+  - {type: IMPORTE, regex: '(?P<v>\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*(?:euros|€|EUR)\b'}
+
+# -----------------------------------------------------------------------------
+# Excel/CSV: sensitive columns, detected by header keywords
+# -----------------------------------------------------------------------------
+# Every non-empty cell of a column whose header contains one of these keywords
+# (case and accent insensitive, whole words) is replaced by a label. When
+# several keywords match, the longest one wins ("fecha nacimiento" beats
+# "fecha"). Columns with unknown headers fall back to excel_content_detection;
+# all other text cells still go through the free-text patterns.
+excel_columns:
+  PERSONA: [nombre, apellido, apellidos, nombre completo, empleado, empleada, trabajador, trabajadora,
+            titular, contacto, firmante, persona]
+  DNI: [dni, nif, nie, documento, doc identidad, documento identidad]
+  PASAPORTE: [pasaporte]
+  ID_EMPLEADO: [id empleado, codigo empleado, n empleado, numero empleado, legajo]
+  NACIMIENTO: [nacimiento, fecha nacimiento, fecha de nacimiento, f nacimiento]
+  FECHA: [fecha, fecha alta, fecha baja, alta, baja, fecha inicio, fecha fin]
+  EDAD: [edad]
+  NACIONALIDAD: [nacionalidad]
+  ESTADO_CIVIL: [estado civil]
+  NSS: [nss, seguridad social, n seguridad social, num seguridad social, afiliacion, naf]
+  CCC: [ccc, cuenta cotizacion, cuenta de cotizacion]
+  DOMICILIO: [direccion, domicilio, calle, via]
+  CP: [cp, codigo postal, c p]
+  LUGAR: [ciudad, localidad, municipio, provincia, poblacion, pais, lugar, lugar nacimiento]
+  COORDENADAS: [coordenadas, gps, latitud, longitud, geolocalizacion]
+  TELEFONO: [telefono, tel, tlf, telf, movil, fax]
+  EMAIL: [email, e mail, correo, correo electronico, mail]
+  USUARIO: [usuario, login, user, twitter, instagram, linkedin, perfil]
+  URL: [web, url, pagina web]
+  IP: [ip, direccion ip]
+  MAC: [mac, direccion mac]
+  IBAN: [iban, cuenta bancaria, n cuenta, numero de cuenta, cuenta]
+  BIC: [bic, swift]
+  TARJETA: [tarjeta]
+  CARGO: [puesto, cargo, categoria, categoria profesional, funcion]
+  EMPRESA: [empresa, razon social, cliente, proveedor]
+  MATRICULA: [matricula, vehiculo]
+  IMPORTE: [salario, sueldo, bruto, neto, importe, retribucion, nomina, salario bruto, salario neto]

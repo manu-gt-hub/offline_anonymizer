@@ -1,3 +1,10 @@
+# Documents and their anonymized versions: NEVER commit anything in these folders
+# (they hold real personal data). Also enforced by .githooks/pre-commit.
+input/
+staging/
+anonymized/
+errors.log
+
 # Secrets and local environment (never commit)
 .env
 .env.*

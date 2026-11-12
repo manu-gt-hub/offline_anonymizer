@@ -1,0 +1,93 @@
+"""End-to-end tests: generate samples -> anonymize -> verify, in a temp folder."""
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+import anonymize
+import generate_contracts
+import pii
+import verify
+from formats import output_name
+
+ROOT = Path(__file__).resolve().parent.parent
+RULES = pii.load_rules()
+
+
+@pytest.fixture(scope="module")
+def samples(tmp_path_factory):
+    """Generate every sample document into a temporary input folder."""
+    base = tmp_path_factory.mktemp("pipeline")
+    input_dir = base / "input"
+    input_dir.mkdir()
+    original = generate_contracts.INPUT_DIR
+    generate_contracts.INPUT_DIR = input_dir
+    try:
+        generate_contracts.employment_agreement()
+        generate_contracts.permanent_contract()
+        generate_contracts.employees_workbook()
+        generate_contracts.incidents_workbook()
+        generate_contracts.time_clock_csv()
+        generate_contracts.internal_memo_txt()
+    finally:
+        generate_contracts.INPUT_DIR = original
+    return base, input_dir
+
+
+def test_every_sample_is_anonymized_and_verified(samples):
+    base, input_dir = samples
+    staging = base / "staging"
+    staging.mkdir()
+    sources = sorted(input_dir.iterdir())
+    assert len(sources) == 6
+    for src in sources:
+        dst = staging / output_name(src.name)
+        summary, _ = anonymize.anonymize_file(src, dst, RULES)
+        assert sum(summary.values()) > 0, f"nothing detected in {src.name}"
+        errors = verify.verify_file(dst, src, RULES)
+        assert errors == [], f"{src.name}: {errors}"
+
+
+@pytest.mark.parametrize("name", ["acuerdo_laboral.pdf", "plantilla_empleados.xlsx",
+                                  "fichajes.csv", "nota_interna.txt"])
+def test_verify_rejects_original_files(samples, name):
+    """A file that was not anonymized must never pass verification."""
+    _, input_dir = samples
+    errors = verify.verify_file(input_dir / name, None, RULES)
+    assert errors, f"{name} passed verification without being anonymized"
+
+
+def test_cli_moves_clean_files_and_logs_failures(samples, tmp_path):
+    _, input_dir = samples
+    staging, out, log = tmp_path / "staging", tmp_path / "anonymized", tmp_path / "errors.log"
+    run = [sys.executable, "-X", "utf8"]
+    subprocess.run(run + [str(ROOT / "anonymize.py"), "-i", str(input_dir), "-o", str(staging)],
+                   check=True, capture_output=True)
+    # Put one original (not anonymized) file into staging: it must be rejected.
+    shutil.copy(input_dir / "nota_interna.txt", staging / "nota_interna.txt")
+    result = subprocess.run(run + [str(ROOT / "verify.py"), "-s", str(staging), "-o", str(out),
+                                   "--source", str(input_dir), "--log", str(log)], capture_output=True)
+    assert result.returncode == 1
+    assert sorted(p.name for p in staging.iterdir()) == ["nota_interna.txt"]
+    assert len(list(out.iterdir())) == 5
+    report = log.read_text(encoding="utf-8")
+    assert "nota_interna.txt" in report
+    assert "12345678Z" not in report and "laura.martinez91@gmail.com" not in report  # values masked
+
+
+def test_metadata_is_removed(samples, tmp_path):
+    import openpyxl
+    import pymupdf
+
+    _, input_dir = samples
+    pdf = tmp_path / "a.pdf"
+    anonymize.anonymize_file(input_dir / "acuerdo_laboral.pdf", pdf, RULES)
+    with pymupdf.open(pdf) as doc:
+        assert not any(v for k, v in doc.metadata.items() if k not in ("format", "encryption"))
+        assert not doc.get_xml_metadata()
+    xlsx = tmp_path / "a.xlsx"
+    anonymize.anonymize_file(input_dir / "plantilla_empleados.xlsx", xlsx, RULES)
+    props = openpyxl.load_workbook(xlsx).properties
+    assert props.title is None and props.lastModifiedBy is None and props.keywords is None

@@ -1,0 +1,387 @@
+"""Shared, rule-based personal data detection used by anonymize.py and verify.py.
+
+All rules live in sensitive_fields.yaml. No LLM, no ML model and no network
+calls are involved: detection is done with regular expressions, gazetteers
+(word lists) and Excel/CSV header keywords and column contents only.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import re
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+BASE_DIR = Path(__file__).parent
+CONFIG_PATH = BASE_DIR / "sensitive_fields.yaml"
+# Labels written in place of sensitive data, e.g. [PERSONA_1].
+LABEL_RE = re.compile(r"^\[[A-Z_]+_\d+\]$")
+
+
+@dataclass
+class Match:
+    kind: str
+    value: str
+    start: int
+    end: int
+    key: str           # canonical value, used to assign a stable label
+    prio: int = 0      # lower wins when two matches overlap
+    known: bool = False  # True if it comes from a value already detected elsewhere
+
+
+@dataclass
+class Known:
+    """A value detected once that must be searched literally everywhere."""
+    pattern: re.Pattern
+    kind: str
+    key: str
+
+
+@dataclass
+class Rules:
+    patterns: list[tuple[str, re.Pattern, int]]       # (type, regex, priority)
+    type_priority: dict[str, int]                      # best priority of each type
+    propagate: set[str]
+    name_part_min_length: int
+    excel_columns: list[tuple[str, re.Pattern, int]]  # (type, keyword regex, keyword length)
+    content_detection: bool
+    content_min_ratio: float
+    content_min_values: int
+    pdf_remove_images: bool
+    min_value_length: int
+    types: set[str] = field(default_factory=set)
+
+
+# ---------------------------------------------------------------------------
+# Configuration loading
+# ---------------------------------------------------------------------------
+def _expand(template: str, defs: dict[str, str]) -> str:
+    """Replace {{NAME}} placeholders (recursively) with their definitions."""
+    for _ in range(10):
+        new = re.sub(r"\{\{(\w+)\}\}", lambda m: defs[m.group(1)], template)
+        if new == template:
+            return new
+        template = new
+    raise ValueError(f"Placeholder recursion too deep in: {template[:80]}")
+
+
+def normalize(value) -> str:
+    return re.sub(r"\s+", " ", str(value)).strip().upper()
+
+
+def strip_accents(value) -> str:
+    text = unicodedata.normalize("NFKD", str(value))
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def normalize_header(value) -> str:
+    """Lowercase, strip accents and punctuation: 'Nº Teléfono' -> 'n telefono'."""
+    return re.sub(r"[^a-z0-9]+", " ", strip_accents(value).lower()).strip()
+
+
+def load_rules(path: Path = CONFIG_PATH) -> Rules:
+    cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
+    disabled = {t.upper() for t in cfg.get("disabled_types") or []}
+
+    defs: dict[str, str] = {}
+    for name, value in (cfg.get("definitions") or {}).items():
+        defs[name] = "|".join(value) if isinstance(value, list) else str(value)
+    for name, words in (cfg.get("gazetteers") or {}).items():
+        words = sorted({str(w) for w in words}, key=len, reverse=True)  # longest first
+        defs[name] = "|".join(re.escape(w) for w in words)
+        # {{NAME_UPPER}}: the same list in capitals, for text written in upper case.
+        defs[f"{name}_UPPER"] = "|".join(re.escape(w.upper()) for w in words)
+
+    patterns: list[tuple[str, re.Pattern, int]] = []
+    type_priority: dict[str, int] = {}
+    for i, entry in enumerate(cfg["patterns"]):
+        kind = entry["type"].upper()
+        type_priority.setdefault(kind, i)
+        if kind in disabled:
+            continue
+        try:
+            patterns.append((kind, re.compile(_expand(entry["regex"], defs)), i))
+        except re.error as exc:
+            raise ValueError(f"Invalid regex for {kind} (pattern #{i + 1}): {exc}") from exc
+
+    excel_columns = []
+    for kind, keywords in (cfg.get("excel_columns") or {}).items():
+        kind = kind.upper()
+        type_priority.setdefault(kind, 10_000)
+        if kind in disabled:
+            continue
+        for kw in keywords:
+            norm = normalize_header(kw)
+            excel_columns.append((kind, re.compile(rf"\b{re.escape(norm)}\b"), len(norm)))
+
+    content = cfg.get("excel_content_detection") or {}
+    return Rules(
+        patterns=patterns,
+        type_priority=type_priority,
+        propagate={t.upper() for t in cfg.get("propagate") or []} - disabled,
+        name_part_min_length=int(cfg.get("name_part_min_length", 4)),
+        excel_columns=excel_columns,
+        content_detection=bool(content.get("enabled", True)),
+        content_min_ratio=float(content.get("min_ratio", 0.6)),
+        content_min_values=int(content.get("min_values", 2)),
+        pdf_remove_images=bool((cfg.get("pdf") or {}).get("remove_images", True)),
+        min_value_length=int((cfg.get("verification") or {}).get("min_value_length", 4)),
+        types={k for k, _, _ in patterns} | {k for k, _, _ in excel_columns},
+    )
+
+
+# ---------------------------------------------------------------------------
+# Detection
+# ---------------------------------------------------------------------------
+def detect(text: str, rules: Rules, known: list[Known] | None = None) -> list[Match]:
+    """Return non-overlapping sensitive spans found in `text`."""
+    candidates: list[Match] = []
+    # Known values (already detected elsewhere in the file) take the best
+    # priority of their type and go first, so on ties they win (stable sort):
+    # a surname such as "Martínez" keeps the label of the full name.
+    for k in known or []:
+        prio = rules.type_priority.get(k.kind, 10_000)
+        for m in k.pattern.finditer(text):
+            candidates.append(Match(k.kind, m.group(0), m.start(), m.end(), k.key, prio, known=True))
+    for kind, pattern, prio in rules.patterns:
+        for m in pattern.finditer(text):
+            # Use the first named group that matched ("v", "v2", ...) or the whole match.
+            groups = [g for g in pattern.groupindex if m.group(g) is not None]
+            g = groups[0] if groups else 0
+            value = m.group(g)
+            candidates.append(Match(kind, value, m.start(g), m.end(g), normalize(value), prio))
+
+    # A match strictly inside a longer match of the same type is dropped, so
+    # "M. J. Sánchez Pérez" is hidden whole instead of leaving "M. J." behind.
+    # The longer match inherits the key of a known value it contains, so it
+    # keeps the label of that person.
+    longer: list[Match] = []
+    for c in candidates:
+        outer = next((d for d in candidates if d is not c and d.kind == c.kind
+                      and d.start <= c.start and d.end >= c.end
+                      and (d.end - d.start) > (c.end - c.start)), None)
+        if outer is None:
+            longer.append(c)
+        elif c.known and not outer.known and (c.kind != "PERSONA" or same_person(outer.value, c.key)):
+            outer.key, outer.known = c.key, True
+    candidates = longer
+
+    # Resolve overlaps: pattern priority first, then the longest match.
+    candidates.sort(key=lambda c: (c.prio, -(c.end - c.start)))
+    selected: list[Match] = []
+    for c in candidates:
+        if c.value.strip() and all(c.end <= s.start or c.start >= s.end for s in selected):
+            selected.append(c)
+    return sorted(selected, key=lambda c: c.start)
+
+
+NAME_LINKS = {"DE", "DEL", "LA", "LAS", "LOS", "Y"}
+
+
+def _name_tokens(value: str) -> tuple[set[str], list[str]]:
+    """(name words, initials) of a person mention: 'M. J. Sánchez' ->
+    ({'SÁNCHEZ'}, ['M', 'J'])."""
+    names, initials = set(), []
+    for tok in re.findall(r"[^\W\d_]+\.?", str(value).upper()):
+        word = tok.rstrip(".")
+        if len(word) == 1:
+            initials.append(word)
+        elif word not in NAME_LINKS:
+            names.add(word)
+    return names, initials
+
+
+def same_person(mention: str, person_key: str) -> bool:
+    """True if `mention` can only be a shorter form of `person_key`: all its
+    names belong to the person and its initials match some of their names
+    ('J. Ortega' and 'Javier Ortega Ruiz'; but not 'Pedro Martínez' and
+    'Laura Martínez Gómez')."""
+    names, initials = _name_tokens(mention)
+    person, _ = _name_tokens(person_key)
+    return bool(names) and names <= person and all(any(p[0] == i for p in person) for i in initials)
+
+
+def build_known(matches: list[Match], rules: Rules) -> list[Known]:
+    """Turn detected values of propagated types into literal patterns."""
+    known: dict[tuple[str, str], Known] = {}
+    # Longest person mentions first: a shorter mention of the same person
+    # ("J. Ortega") is mapped to the full name ("Javier Ortega Ruiz").
+    matches = sorted(matches, key=lambda m: -len(_name_tokens(m.value)[0]) if m.kind == "PERSONA" else 0)
+    persons: list[str] = []
+    for m in matches:
+        if m.kind not in rules.propagate or not m.key.strip():
+            continue
+        key = m.key
+        if m.kind == "PERSONA":
+            key = next((p for p in persons if same_person(m.value, p)), None) or key
+            if key == m.key and key not in persons:
+                persons.append(key)
+        tokens = m.key.split()
+        full = r"(?<!\w)" + r"\s+".join(map(re.escape, tokens)) + r"(?!\w)"
+        known.setdefault((m.kind, m.key), Known(re.compile(full, re.IGNORECASE), m.kind, key))
+        if m.kind == "PERSONA":
+            for part in str(m.value).split():
+                if len(part) >= rules.name_part_min_length and part[0].isupper():
+                    # Case-sensitive: only capitalized mentions of the name/surname
+                    # ("Laura") and its all-caps form ("LAURA", signatures/headers).
+                    for variant in {part[0] + part[1:].lower(), part.upper()}:
+                        pat = re.compile(r"(?<!\w)" + re.escape(variant) + r"(?!\w)")
+                        known.setdefault((m.kind, "part:" + variant), Known(pat, m.kind, key))
+    # Longest literals first so full names win over single surnames.
+    return sorted(known.values(), key=lambda k: -len(k.pattern.pattern))
+
+
+# ---------------------------------------------------------------------------
+# Labelling
+# ---------------------------------------------------------------------------
+class Labeler:
+    """Assigns stable labels: the same (type, value) always gets the same label."""
+
+    def __init__(self):
+        self.labels: dict[tuple[str, str], str] = {}
+        self.counters: Counter = Counter()
+        self.summary: Counter = Counter()
+
+    def label(self, kind: str, key: str) -> str:
+        if (kind, key) not in self.labels:
+            self.counters[kind] += 1
+            self.labels[(kind, key)] = f"[{kind}_{self.counters[kind]}]"
+        self.summary[kind] += 1
+        return self.labels[(kind, key)]
+
+
+def anonymize_text(text: str, rules: Rules, known: list[Known], labeler: Labeler) -> str:
+    """Replace every sensitive span in a plain string with its label."""
+    out = text
+    for m in reversed(detect(text, rules, known)):
+        out = out[:m.start] + labeler.label(m.kind, m.key) + out[m.end:]
+    return out
+
+
+def mask(value) -> str:
+    """Partially mask a value for logs, so errors.log does not leak data."""
+    value = str(value)
+    if len(value) <= 4:
+        return "*" * len(value)
+    return value[:2] + "*" * (len(value) - 4) + value[-2:]
+
+
+# ---------------------------------------------------------------------------
+# PDF helpers
+# ---------------------------------------------------------------------------
+def pdf_page_text(page):
+    """Join the page words with single spaces (also across lines, so data split
+    over two lines is still detected) and keep each word's offset so text
+    positions can be mapped back to page coordinates.
+
+    Returns (text, [(rect, word, start, end), ...]).
+    """
+    import pymupdf  # local import: only needed for PDFs
+
+    # Rebuild the visual reading order: group words into lines by their
+    # vertical centre and sort each line left to right. The PDF content order
+    # is not reliable (e.g. labels drawn after redaction are stored at the end
+    # of the page but must be read in place).
+    raw = sorted(page.get_text("words"), key=lambda w: ((w[1] + w[3]) / 2, w[0]))
+    lines: list[list] = []
+    for w in raw:
+        centre, height = (w[1] + w[3]) / 2, w[3] - w[1]
+        if lines:
+            last = lines[-1][0]
+            if abs(centre - (last[1] + last[3]) / 2) < max(height, last[3] - last[1]) * 0.5:
+                lines[-1].append(w)
+                continue
+        lines.append([w])
+
+    words, parts, pos = [], [], 0
+    for line in lines:
+        for x0, y0, x1, y1, txt, *_ in sorted(line, key=lambda w: w[0]):
+            words.append((pymupdf.Rect(x0, y0, x1, y1), txt, pos, pos + len(txt)))
+            parts.append(txt)
+            pos += len(txt) + 1
+    return " ".join(parts), words
+
+
+def is_image_only_page(page) -> bool:
+    """True for scanned pages: images but no extractable text (OCR would be needed)."""
+    return not page.get_text("text").strip() and bool(page.get_images(full=True))
+
+
+# ---------------------------------------------------------------------------
+# Tabular helpers (Excel / CSV)
+# ---------------------------------------------------------------------------
+def classify_header(header, rules: Rules) -> str | None:
+    """Sensitive type of a column from its header, or None."""
+    if header is None:
+        return None
+    h = normalize_header(header)
+    best: tuple[int, str] | None = None
+    for kind, kw_re, length in rules.excel_columns:
+        if kw_re.search(h) and (best is None or length > best[0]):
+            best = (length, kind)
+    return best[1] if best else None
+
+
+def classify_by_content(values: list, rules: Rules) -> str | None:
+    """Sensitive type of a column from its values: if most values are entirely
+    one kind of data (all DNIs, all phone numbers, all full names...), the
+    whole column is treated as sensitive even if its header is unknown."""
+    texts = [str(v).strip() for v in values
+             if v not in (None, "") and not isinstance(v, (dt.date, dt.datetime, bool))]
+    texts = [t for t in texts if not LABEL_RE.match(t)]
+    if len(texts) < rules.content_min_values:
+        return None
+    votes: Counter = Counter()
+    for t in texts:
+        for m in detect(t, rules):
+            if (m.end - m.start) >= 0.8 * len(t):   # the value is essentially one item
+                votes[m.kind] += 1
+                break
+    if not votes:
+        return None
+    kind, n = votes.most_common(1)[0]
+    return kind if n >= rules.content_min_ratio * len(texts) else None
+
+
+def find_header_row(ws, max_scan: int = 10) -> int | None:
+    """First row (within the first rows) with at least two text cells."""
+    for row in ws.iter_rows(min_row=1, max_row=min(ws.max_row, max_scan)):
+        if sum(isinstance(c.value, str) and c.value.strip() != "" for c in row) >= 2:
+            return row[0].row
+    return None
+
+
+def sensitive_columns(ws, rules: Rules) -> tuple[int | None, dict[int, str]]:
+    """(header row, {column index: sensitive type}) for a worksheet.
+
+    A column is sensitive if its header matches `excel_columns` or, failing
+    that, if its contents are mostly one sensitive type."""
+    header_row = find_header_row(ws)
+    if header_row is None:
+        return None, {}
+    cols = {}
+    for cell in ws[header_row]:
+        kind = classify_header(cell.value, rules)
+        if kind is None and rules.content_detection and ws.max_row > header_row:
+            column = next(ws.iter_cols(min_col=cell.column, max_col=cell.column,
+                                       min_row=header_row + 1, max_row=ws.max_row))
+            kind = classify_by_content([c.value for c in column], rules)
+        if kind:
+            cols[cell.column] = kind
+    return header_row, cols
+
+
+def name_part_columns(ws, header_row: int | None, cols: dict[int, str]) -> list[int]:
+    """PERSONA columns that hold parts of one name ("Nombre", "Apellidos",
+    "Primer apellido"...). Their values in a row form a single person."""
+    if header_row is None:
+        return []
+    parts = []
+    for col, kind in sorted(cols.items()):
+        h = normalize_header(ws.cell(header_row, col).value)
+        if kind == "PERSONA" and re.search(r"\b(nombre|apellidos?)\b", h) and "completo" not in h:
+            parts.append(col)
+    return parts if len(parts) >= 2 else []

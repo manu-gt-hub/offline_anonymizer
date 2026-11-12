@@ -1,0 +1,5 @@
+pymupdf
+openpyxl
+xlrd
+pyyaml
+reportlab

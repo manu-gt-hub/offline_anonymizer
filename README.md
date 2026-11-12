@@ -1,31 +1,73 @@
-# new-repo-template
+# offline_anonymizer
 
-Minimal starting point for AI-assisted projects: agent rules, a project context file, a progress log, a pre-commit hook and CI.
+Rule-based anonymizer for Spanish HR and legal documents (contracts, employee spreadsheets, time-clock exports, memos) that runs **100% offline**: no LLM, no ML model, no network calls. Personal data is detected with regular expressions, word lists and spreadsheet column analysis, then **removed** (not just covered) and replaced with consistent labels such as `[PERSONA_1]` or `[DNI_2]`. A separate verification step only releases files in which no personal data or metadata is left.
 
-## Use it
+```
+input/  ──anonymize.py──▶  staging/  ──verify.py──▶  anonymized/
+                                         │
+                                         └─ failures stay in staging/ + errors.log
+```
 
-1. Create a repo from this template (GitHub: *Use this template*) and clone it.
-2. Install the git hooks: `git config core.hooksPath .githooks`
-3. Fill [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md), or ask your agent to interview you and fill it.
-4. Once the stack is chosen, set the lint/format/test commands in [scripts/check.sh](scripts/check.sh) and the toolchain setup in [.github/workflows/ci.yml](.github/workflows/ci.yml).
-5. Fill [compliance.yml](compliance.yml) and, once `compliance-hub` is set up, set the repository variable `COMPLIANCE_ENABLED=true`.
-6. Replace this README with your project's own.
+## Quick start
 
-## What's inside
+```bash
+pip install -r requirements.txt
+python generate_contracts.py   # optional: fictitious sample documents in input/
+python anonymize.py            # input/  -> staging/
+python verify.py               # staging/ -> anonymized/ (or errors.log)
+```
+
+Put your own documents in `input/` instead of (or next to) the samples. `verify.py` exits with code `1` if any file fails, so the pipeline can be scripted.
+
+## Supported files
+
+| Format | What is anonymized |
+|---|---|
+| `.pdf` | Text is redacted for real; labels are drawn in its place. Images (signatures, scans) are removed. Scanned pages without a text layer are flagged (no OCR). |
+| `.xlsx` / `.xlsm` / `.xls` | Sensitive columns (by header or by content) are replaced entirely; other text cells, numbers that look like identifiers, dates and sheet names go through the text rules. `.xls` is written back as `.xlsx`. |
+| `.csv` | Same as Excel. Delimiter and encoding (UTF-8 / Windows-1252) are detected automatically. |
+| `.txt` / `.md` | Free-text rules. |
+
+Metadata (author, title, XMP, comments, hyperlinks, attachments, annotations, form fields, bookmarks, custom properties, headers/footers) is removed from every output.
+
+## What is detected
+
+Names (with titles, signatures, name lists, upper case, initials), DNI, NIE, NIF, CIF, passport, employee number, social security number (NSS), employer contribution account (CCC), IBAN, BIC, bank account, card number, phone, email, URL, social media handle, IP, MAC, GPS coordinates, street address, postal code, cities and regions, dates and date of birth, age, nationality, marital status, job title, company name, license plate and money amounts.
+
+The full catalogue, with examples and known limitations, is in [docs/detection-rules.md](docs/detection-rules.md).
+
+## Configuration
+
+Every rule lives in one file shared by both scripts: [sensitive_fields.yaml](sensitive_fields.yaml) (patterns, word lists, spreadsheet header keywords, options such as `disabled_types` or `pdf.remove_images`). See [docs/configuration.md](docs/configuration.md).
+
+## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `AGENTS.md` | Rules and workflow for every AI agent (`CLAUDE.md` imports it) |
-| `docs/PROJECT_CONTEXT.md` | What is being built, stack, constraints, decisions |
-| `docs/architecture/` | Architecture as Markdown + Mermaid (source of truth); `slides/` for decks |
-| `compliance.yml` | Compliance profile: facts about the project (data, AI, hosting…), read by `compliance-hub` |
-| `docs/PROGRESS.md` | Session log; the top entry is the handoff for the next session |
-| `scripts/check.sh` | Lint / format / test commands, shared by the hook and CI |
-| `.githooks/` | `pre-commit` (blocks commits on main, secrets, failing checks), `commit-msg` (Conventional Commits) |
-| `.github/workflows/ci.yml` | Runs `scripts/check.sh` on pushes to main and on PRs |
-| `.github/workflows/compliance.yml` | Opt-in compliance evaluation on PRs, weekly and when the rules change |
-| `scripts/compliance-profile-check.sh` | Warns if `compliance.yml` is unfilled, stale or contradicts the code |
-| `.claude/settings.json` | Claude Code guardrails (no force-push, no `--no-verify`, no reading `.env`) |
+| `anonymize.py` | Anonymizes `input/` into `staging/` |
+| `verify.py` | Verifies `staging/`, moves clean files to `anonymized/`, writes `errors.log` ([docs/verification.md](docs/verification.md)) |
+| `pii.py` | Detection engine shared by both scripts (loads the YAML) |
+| `formats.py` | Readers/writers for PDF, Excel, legacy Excel, CSV and text |
+| `sensitive_fields.yaml` | All detection rules |
+| `generate_contracts.py` | Generates fictitious sample documents for testing |
+| `tests/` | Unit tests for the rules and end-to-end pipeline tests |
+| `docs/` | Architecture, configuration, detection rules, verification, project context |
+
+`input/`, `staging/`, `anonymized/` and `errors.log` are git-ignored and blocked by the pre-commit hook: **documents are never committed**, anonymized or not.
+
+## Development
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+git config core.hooksPath .githooks   # once per clone
+bash scripts/check.sh                 # ruff + pytest (also run by CI)
+```
+
+Read [AGENTS.md](AGENTS.md) before contributing (also applies to AI coding agents). Architecture: [docs/architecture/overview.md](docs/architecture/overview.md).
+
+## Limitations
+
+Rule-based detection cannot be perfect: a name that is not in the word lists, has no title ("D.", "Sra."…) or label ("Nombre:") and does not appear elsewhere in the file can be missed, and scanned PDFs need OCR. Always review the output before sharing it. Details in [docs/detection-rules.md](docs/detection-rules.md#limitations).
 
 ## License
 

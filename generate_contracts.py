@@ -552,6 +552,8 @@ def company_certificate_txt():
         "C/ del Ebro, 22, bajo, Zaragoza.\n"
         "Que colabora como voluntario con la Fundación Esperanza Viva y con la Asociación "
         "Cultural Río Verde.\n"
+        "Que antes trabajó en Iberdrola y prestó servicios para Logística Norte, donde su "
+        "superior era el jefe de tráfico.\n"
         "Categoría profesional: Oficial de primera conductor\n"
         "Puesto: Mozo de almacén (sustituciones)\n\n"
         "Y para que conste, se expide en Zaragoza, a 12 de noviembre de 2026.\n\n"

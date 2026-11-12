@@ -76,6 +76,11 @@ definitions:
     - 'Monitor|Monitora|Educador|Educadora|Cuidador|Cuidadora|Gerocultor|Gerocultora|Fisioterapeuta'
     - 'Psicólog[oa]|Farmacéutic[oa]|Veterinari[oa]|Periodista|Traductor|Traductora|Informátic[oa]'
     - 'Maquinista|Socorrista|Panader[oa]|Carnicer[oa]|Peluquer[oa]|Esteticista|Azafat[oa]|Ordenanza'
+  # Lower-case job titles that are never ordinary adjectives: detected after an
+  # article or possessive even without a context phrase ("la jefa de sala").
+  # Left out on purpose: técnico, comercial, oficial, responsable, encargado,
+  # auxiliar, especialista, administrativo, delegado, monitor (common words).
+  JOB_TITLES_STRICT: 'director|directora|gerente|jef[ea]|coordinador|coordinadora|supervisor|supervisora|analista|desarrollador|desarrolladora|programador|programadora|ingenier[oa]|abogad[oa]|camarer[oa]|cociner[oa]|conductor|conductora|chófer|repartidor|repartidora|carretiller[oa]|vendedor|vendedora|cajer[oa]|reponedor|reponedora|recepcionista|limpiador|limpiadora|mecánic[oa]|electricista|fontaner[oa]|albañil|carpinter[oa]|soldador|soldadora|jardiner[oa]|vigilante|conserje|celador|celadora|teleoperador|teleoperadora|cuidador|cuidadora|gerocultor|gerocultora|fisioterapeuta|enfermer[oa]|peón|mozo|moza|contable|secretari[oa]|becari[oa]'
   # A job title word only (no "Boletín Oficial", "Diario Oficial").
   JOB_TITLE: '(?<!Boletín\s)(?<!Diario\s)(?:{{JOB_TITLES}})(?![\w{{LOWER}}])'
   # Words that may follow a job title: "de primera", "de 2ª", "de almacén"...
@@ -121,6 +126,17 @@ gazetteers:
     Comunidad Valenciana, País Vasco, Euskadi, Canarias, Islas Canarias, Región de Murcia,
     Principado de Asturias, España, Portugal, Francia, Marruecos, Rumanía, Colombia, Ecuador,
     Venezuela, Argentina, Perú, México, Italia, Alemania, Reino Unido,
+  ]
+  # Large employers / well-known companies, detected on their own (no legal form
+  # or context needed). Extend with the clients and suppliers of your documents.
+  KNOWN_COMPANIES: [
+    Iberdrola, Endesa, Naturgy, Repsol, Cepsa, Telefónica, Movistar, Vodafone, Orange, MásMóvil,
+    Mercadona, Carrefour, Lidl, Alcampo, Eroski, Consum, El Corte Inglés, Inditex, Primark,
+    Leroy Merlin, Decathlon, Ikea, BBVA, CaixaBank, Banco Santander, Banco Sabadell, Bankinter,
+    Unicaja, Ibercaja, Kutxabank, Abanca, Mapfre, Mutua Madrileña, Ferrovial, Acciona, Sacyr,
+    Indra, Amadeus, Renfe, Adif, Aena, Correos, Seur, MRW, Glovo, Amazon, Google, Microsoft,
+    Accenture, Deloitte, PwC, KPMG, Securitas, Prosegur, Clece, Eulen, Adecco, Randstad,
+    Manpower, Sanitas, Adeslas, Quirónsalud, Mahou, Damm, Seat, Navantia, Airbus,
   ]
   # Frequent first names that are not common words: also detected on their own.
   FIRST_NAMES: [
@@ -224,6 +240,9 @@ patterns:
     regex: '(?:(?i:la mercantil|la sociedad|la entidad|la empresa|empresa cliente|empresa usuaria)\s+|(?i:raz[óo]n social|denominaci[óo]n social|empresa|cliente|proveedor)\s*:\s*)(?P<v>(?!(?:La|El|Los|Las)\b){{ORG_NAME}})'
   - type: EMPRESA        # organisation words: "Fundación Esperanza Viva", "Transportes Hermanos García"
     regex: '(?<![\w{{LOWER}}])(?P<v>(?:{{ORG_WORDS}})\s+(?:(?:de|del|de la|de los|y)\s+)?[{{UPPER}}0-9][\w{{LOWER}}&''-]*(?:\s+(?:(?:de|del|de la|de los|y|e|&)\s+)?[{{UPPER}}0-9][\w{{LOWER}}&''-]*){0,4})'
+  - type: EMPRESA        # after an employment verb: "trabaja en Logística Norte", "cedido a Ebro Foods"
+    regex: '(?i:trabaja|trabajó|trabajaba|trabajado|presta servicios|prestó servicios|prestaba servicios|contratad[oa]|emplead[oa]|cedid[oa]|subcontratad[oa]|filial)\s+(?i:en|para|por|de|a)\s+(?i:la empresa\s+)?(?P<v>(?!(?:{{LOCATIONS}})(?![\w{{LOWER}}]))(?!(?:{{FIRST_NAMES}}|{{FIRST_NAMES_AMBIGUOUS}})(?![\w{{LOWER}}])){{ORG_NAME}})'
+  - {type: EMPRESA, regex: '(?<![\w{{LOWER}}])(?:{{KNOWN_COMPANIES}})(?![\w{{LOWER}}])'}  # word list
   # --- Job titles / professional category ---
   - type: CARGO          # job titles ("Director de Recursos Humanos", "Oficial de 1ª")
     regex: '(?P<v>\b{{JOB_TITLE}}(?:\s+(?:de\s+(?:primera|segunda|tercera|\d\s?[ºªa]\b)|(?:(?:de|del|de la|de los|en)\s+)?(?!{{FORM_LABELS}})[{{UPPER}}][\w{{LOWER}}]+)){0,4})'
@@ -233,6 +252,8 @@ patterns:
     regex: '{{JOB_CONTEXT}}\s*(?P<v>(?i:{{JOB_TITLE}}))'
   - type: CARGO          # any category after an explicit phrase: "categoría profesional: Peón especialista"
     regex: '(?i:en calidad de|categoría(?:\s+profesional)?(?:\s+de|\s*:)|(?:puesto|cargo)(?:\s+de\s+trabajo)?(?:\s+de|\s*:)|profesión\s*:|ocupación\s*:|oficio\s*:)\s*(?P<v>[{{LOWER}}{{UPPER}}]+(?:\s+{{JOB_QUALIFIER}}){0,3}?){{JOB_END}}'
+  - type: CARGO          # lower-case title after an article: "bajo la supervisión de la jefa de sala"
+    regex: '(?<![\w{{LOWER}}])(?i:el|la|los|las|un|una|su|sus|del|al|nuestr[oa])\s+(?P<v>(?:{{JOB_TITLES_STRICT}})(?![\w{{LOWER}}])(?:\s+(?:de|del|de la|de los)\s+[{{LOWER}}]+(?![\w{{LOWER}}])){0,2})'
   # --- Addresses and places ---
   - type: DOMICILIO      # street + number: "C/ Mayor, 10, 2º izq.", "Calle Real s/n", "Polígono X, nave 7"
     regex: '(?P<v>{{STREET}}\s+(?:[\w{{LOWER}}{{UPPER}}''.-]+\s+){0,6}?(?:[\w{{LOWER}}{{UPPER}}''.-]+,?\s*)?(?:(?i:n[ºo°]\.?|núm\.|num\.|número|nave|parcela|km\.?)\s*)?(?:\d+\s?[A-Za-z]?(?![\w{{LOWER}}/])|(?i:s/n)){{ADDRESS_TAIL}})'

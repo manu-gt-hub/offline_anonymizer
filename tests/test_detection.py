@@ -74,6 +74,10 @@ def test_addresses(text, value):
     ("Asociación Cultural Río Verde", "Asociación Cultural Río Verde"),
     ("Razón social: Limpiezas Brillo Norte", "Limpiezas Brillo Norte"),
     ("Empresa: Hostelería del Sur, S.L.L. Trabajadora: Rocío", "Hostelería del Sur, S.L.L."),
+    ("Antes trabajó en Iberdrola y en otra.", "Iberdrola"),                         # known list
+    ("cliente de El Corte Inglés", "El Corte Inglés"),
+    ("Trabaja en Logística Norte desde 2020.", "Logística Norte"),                 # employment verb
+    ("presta servicios para Ebro Foods", "Ebro Foods"),
 ])
 def test_companies(text, value):
     assert ("EMPRESA", value) in kinds(text)
@@ -89,6 +93,8 @@ def test_companies(text, value):
     ("nivel salarial 4, puesto de dependiente", "dependiente"),
     ("Categoría: Camarera de sala Centro de trabajo: X", "Camarera de sala"),     # next form label
     ("en calidad de gerente de Transportes Hermanos García", "gerente"),          # company wins the rest
+    ("bajo la supervisión de la jefa de sala.", "jefa de sala"),                  # article, no context
+    ("Habla con el conductor de reparto", "conductor de reparto"),
 ])
 def test_job_titles(text, value):
     assert ("CARGO", value) in kinds(text)
@@ -128,9 +134,18 @@ def test_places():
     "Grupo profesional 2 y Grupo de Cotización 7",
     "las funciones propias de dicho puesto.",
     "Por la empresa Recibí Fdo.:",
+    "presenta un certificado médico",
+    "el responsable del tratamiento y el documento oficial",
+    "la Trabajadora presta servicios para la Empresa desde",
+    "trabaja en esta empresa",
 ])
 def test_no_false_positives(text):
     assert kinds(text) == []
+
+
+def test_employment_verb_does_not_turn_places_or_people_into_companies():
+    assert kinds("trabaja en Madrid") == [("LUGAR", "Madrid")]
+    assert kinds("contratado por Pedro Sánchez") == [("PERSONA", "Pedro Sánchez")]
 
 
 def test_form_labels_are_not_part_of_names():

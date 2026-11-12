@@ -47,14 +47,18 @@ verification:
 definitions:
   UPPER: 'A-ZÁÉÍÓÚÑÜ'
   LOWER: 'a-záéíóúñü'
+  # Form labels ("Domicilio:", "Categoría:"...): in PDFs whose columns are read
+  # on one line they follow a value, and must not be taken as part of it.
+  FORM_LABELS: '(?:Domicilio|Dirección|Direccion|Centro|Grupo|Categoría|Empresa|Trabajador|Trabajadora|Periodo|Puesto|Cargo|Teléfono|Móvil|Email|Correo|Fecha|Firma|Fdo|Firmado|Recibí|Nombre|Apellidos|DNI|NIE|NIF|CIF|IBAN|Antigüedad|Concepto|Observaciones)\b'
   # Capitalized words that are never part of a person's name.
-  NOT_A_NAME: '(?!(?:Fdo|Don|Doña|Dña|Sr|Sra|Srta|Por|Con|En|El|La|Los|Las|Del|Y|Calle|Avenida|Plaza|Paseo|Hospital|Colegio|Banco|Universidad|San|Santa|Santo|Real|Ley|Mayor)\b)'
+  NOT_A_NAME: '(?!{{FORM_LABELS}})(?!(?:Fdo|Don|Doña|Dña|Sr|Sra|Srta|Por|Con|En|El|La|Los|Las|Del|Y|Calle|Avenida|Plaza|Paseo|Hospital|Colegio|Banco|Universidad|San|Santa|Santo|Real|Ley|Mayor)\b)'
   NAME_WORD: '{{NOT_A_NAME}}[{{UPPER}}][{{LOWER}}]+'
   NAME_WORD_UPPER: '(?!(?:FDO|DON|DOÑA|POR|CON|EN|EL|LA|LOS|LAS|DEL|Y|DE)\b)[{{UPPER}}]{2,}'
   NAME_LINK: '(?:(?:de|del|de la|de los|y)\s+)'
   PLACE: '[{{UPPER}}][{{LOWER}}]+(?:[\s-]+(?:(?:de|del|de la|de los|de las|la|el)\s+)?[{{UPPER}}][{{LOWER}}]+){0,3}'
   MONTHS: '(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)'
-  # Job title head words (regex alternatives, joined with "|").
+  # Job title head words (regex alternatives, joined with "|"). Written
+  # capitalized; the context patterns below also match them in lower case.
   JOB_TITLES:
     - 'Director|Directora|Gerente|Administrador|Administradora|Consejer[oa] Delegad[oa]'
     - 'Presidente|Presidenta|Vicepresidente|Vicepresidenta|Secretari[oa]|Tesorer[oa]|Apoderad[oa]'
@@ -63,6 +67,34 @@ definitions:
     - 'Consultor|Consultora|Abogad[oa]|Contable|Auditor|Auditora|Auxiliar|Administrativ[oa]'
     - 'Gestor|Gestora|Operari[oa]|Dependienta?|Médic[oa]|Enfermer[oa]|Profesor|Profesora'
     - 'Arquitect[oa]|Diseñador|Diseñadora|Becari[oa]|Asesor|Asesora|Delegad[oa]'
+    # Trades and service jobs (professional categories in collective agreements).
+    - 'Oficial|Peón|Peon|Mozo|Moza|Camarer[oa]|Cociner[oa]|Pinche|Ayudante|Aprendiz|Especialista'
+    - 'Conductor|Conductora|Chófer|Chofer|Repartidor|Repartidora|Transportista|Carretiller[oa]'
+    - 'Comercial|Vendedor|Vendedora|Cajer[oa]|Reponedor|Reponedora|Almacener[oa]|Recepcionista'
+    - 'Limpiador|Limpiadora|Mecánic[oa]|Electricista|Fontaner[oa]|Albañil|Carpinter[oa]|Soldador|Soldadora'
+    - 'Pintor|Pintora|Jardiner[oa]|Vigilante|Conserje|Celador|Celadora|Teleoperador|Teleoperadora'
+    - 'Monitor|Monitora|Educador|Educadora|Cuidador|Cuidadora|Gerocultor|Gerocultora|Fisioterapeuta'
+    - 'Psicólog[oa]|Farmacéutic[oa]|Veterinari[oa]|Periodista|Traductor|Traductora|Informátic[oa]'
+    - 'Maquinista|Socorrista|Panader[oa]|Carnicer[oa]|Peluquer[oa]|Esteticista|Azafat[oa]|Ordenanza'
+  # A job title word only (no "Boletín Oficial", "Diario Oficial").
+  JOB_TITLE: '(?<!Boletín\s)(?<!Diario\s)(?:{{JOB_TITLES}})(?![\w{{LOWER}}])'
+  # Words that may follow a job title: "de primera", "de 2ª", "de almacén"...
+  JOB_QUALIFIER: '(?:de\s+|del\s+|de la\s+|en\s+)?(?!{{FORM_LABELS}})(?:\d{1,2}\s?[ºªa]\b|[{{LOWER}}{{UPPER}}][\w{{LOWER}}]*)'
+  # Phrases introducing a professional category.
+  JOB_CONTEXT: '(?i:en calidad de|categoría(?:\s+profesional)?(?:\s+de|\s*:)|(?:puesto|cargo)(?:\s+de\s+trabajo)?(?:\s+de|\s*:)|profesión\s*:|ocupación\s*:|oficio\s*:|como|funciones\s+de)'
+  # Where a free-text category ends.
+  JOB_END: '(?=\s*[,.;:()\n]|\s*$|\s+{{FORM_LABELS}}|\s+(?i:y|e|dentro|con|en|desde|a partir|para|del grupo|grupo|nivel)\b)'
+  # Company legal forms: S.L., SL, S.L.U., S.L.L., S.L.N.E., S.A., SA, S.A.U.,
+  # S.Coop., S.C., C.B. (with or without dots, optionally after a comma).
+  LEGAL_FORM: '(?:S\.\s?L\.(?:\s?(?:U|L|P)\.|\s?N\.\s?E\.)?|SLU|SLL|SL|S\.\s?A\.(?:\s?U\.|\s?L\.)?|SAU|SA|S\.\s?Coop\.(?:\s?And\.)?|S\.\s?C\.(?:\s?P\.)?|C\.\s?B\.)(?![\w{{LOWER}}])'
+  # First words of company or organisation names that have no legal form.
+  ORG_WORDS: 'Fundación|Asociación|Federación|Confederación|Cooperativa|Sindicato|Club|Grupo(?!\s+(?i:profesional|de\s+cotizaci[óo]n|salarial|de\s+tarifa)\b)|Holding|Transportes|Construcciones|Talleres|Hermanos|Distribuciones|Inversiones|Promociones|Instalaciones|Reformas|Limpiezas|Industrias|Laboratorios|Servicios|Suministros|Gestoría|Asesoría|Consultoría|Clínica|Academia|Hotel|Hostal|Restaurante|Cafetería|Farmacia|Panadería|Ferretería|Inmobiliaria|Autoescuela|Residencia|Bodegas|Hijos de'
+  # A word inside a company name ("Iberia", "del", "y", "&", "3D").
+  ORG_NAME: '(?!{{FORM_LABELS}})[{{UPPER}}0-9][\w{{LOWER}}&''-]*(?:\s+(?:(?:de|del|de la|de los|y|e|&)\s+)?(?!{{FORM_LABELS}})[{{UPPER}}0-9][\w{{LOWER}}&''-]*){0,5}'
+  # Street types (case-insensitive) for addresses.
+  STREET: '(?:[Cc]/|(?i:calle|avenida|avda\.|av\.|plaza|pza\.|plza\.|paseo|pº|camino|ronda|rambla|carretera|ctra\.|travesía|travesia|glorieta|urbanización|urb\.|polígono|poligono|pol\.|pasaje|alameda|bulevar|callejón|cuesta|bajada|subida|costanilla|plazuela|barrio|barriada|partida|carrer|avinguda|rúa|kalea))'
+  # Rest of an address after the number: staircase, floor, door, unit...
+  ADDRESS_TAIL: '(?:\s*[,-]?\s*(?:(?i:esc(?:alera)?\.?|portal|bloque|blq\.?|piso|planta|puerta|pta\.?|nave|parcela|local|km\.?)\s*[0-9A-Z]{1,4}\b|\d{1,2}\s*[ºª°](?:\s*(?:[A-Z]\b|(?i:izq(?:uierda|da)?|dcha|dch|derecha|centro|ctro)\b\.?))?|(?i:bajo|entresuelo|ático|atico|izquierda|izqda\.|izq\.|derecha|dcha\.|dch\.)(?![\w{{LOWER}}])))*'
 
 # -----------------------------------------------------------------------------
 # Word lists (escaped and matched as whole words, case-sensitive)
@@ -185,16 +217,27 @@ patterns:
   - {type: EDAD, regex: '(?i:edad de|de edad)\s+(?P<v>\d{1,3})\s+años|(?P<v2>\d{1,3})\s+años\s+de\s+edad'}
   - {type: NACIONALIDAD, regex: '(?i:nacionalidad)\s*:?\s*(?P<v>[{{LOWER}}{{UPPER}}]+)'}
   - {type: ESTADO_CIVIL, regex: '(?i:estado civil)\s*:?\s*(?P<v>[a-zá-ú]+(?:/[a-z])?)'}
-  - type: CARGO          # job titles ("Director de Recursos Humanos")
-    regex: '(?P<v>\b(?:{{JOB_TITLES}})(?:\s+(?:(?:de|del|de la|de los|en)\s+)?[{{UPPER}}][\w{{LOWER}}]+){0,4})'
-  - type: CARGO          # lowercase job titles after a context phrase
-    regex: '(?i:en calidad de|categoría profesional de|puesto de)\s+(?P<v>[{{LOWER}}{{UPPER}}]+(?:\s+(?:de|del|de la)?\s*[{{LOWER}}{{UPPER}}]+){0,3}?)(?=[,.;]|\s+y\s|\s+dentro)'
-  # --- Organisations ---
-  - type: EMPRESA        # company names ending in S.L. / S.A. / S.L.U. / S.Coop.
-    regex: '(?P<v>(?:[{{UPPER}}][\w{{LOWER}}&-]*\s+){1,5}S\.\s?(?:L|A|Coop)\.(?:\s?U\.|\s?L\.|\s?P\.)?)'
+  # --- Organisations (before job titles: "Consultora Atlántica S.A.U.") ---
+  - type: EMPRESA        # name + legal form: "Iberia S.L.", "Tecnologías Avanzadas, S.L.U.", "Pérez SL"
+    regex: '(?P<v>{{ORG_NAME}},?\s+{{LEGAL_FORM}})'
+  - type: EMPRESA        # after a context phrase: "la mercantil X", "razón social: X"
+    regex: '(?:(?i:la mercantil|la sociedad|la entidad|la empresa|empresa cliente|empresa usuaria)\s+|(?i:raz[óo]n social|denominaci[óo]n social|empresa|cliente|proveedor)\s*:\s*)(?P<v>(?!(?:La|El|Los|Las)\b){{ORG_NAME}})'
+  - type: EMPRESA        # organisation words: "Fundación Esperanza Viva", "Transportes Hermanos García"
+    regex: '(?<![\w{{LOWER}}])(?P<v>(?:{{ORG_WORDS}})\s+(?:(?:de|del|de la|de los|y)\s+)?[{{UPPER}}0-9][\w{{LOWER}}&''-]*(?:\s+(?:(?:de|del|de la|de los|y|e|&)\s+)?[{{UPPER}}0-9][\w{{LOWER}}&''-]*){0,4})'
+  # --- Job titles / professional category ---
+  - type: CARGO          # job titles ("Director de Recursos Humanos", "Oficial de 1ª")
+    regex: '(?P<v>\b{{JOB_TITLE}}(?:\s+(?:de\s+(?:primera|segunda|tercera|\d\s?[ºªa]\b)|(?:(?:de|del|de la|de los|en)\s+)?(?!{{FORM_LABELS}})[{{UPPER}}][\w{{LOWER}}]+)){0,4})'
+  - type: CARGO          # known title in any case after a context phrase: "como camarero de sala"
+    regex: '{{JOB_CONTEXT}}\s*(?P<v>(?i:{{JOB_TITLE}})(?:\s+{{JOB_QUALIFIER}}){0,3}?){{JOB_END}}'
+  - type: CARGO          # known title alone after a context phrase (no clear end)
+    regex: '{{JOB_CONTEXT}}\s*(?P<v>(?i:{{JOB_TITLE}}))'
+  - type: CARGO          # any category after an explicit phrase: "categoría profesional: Peón especialista"
+    regex: '(?i:en calidad de|categoría(?:\s+profesional)?(?:\s+de|\s*:)|(?:puesto|cargo)(?:\s+de\s+trabajo)?(?:\s+de|\s*:)|profesión\s*:|ocupación\s*:|oficio\s*:)\s*(?P<v>[{{LOWER}}{{UPPER}}]+(?:\s+{{JOB_QUALIFIER}}){0,3}?){{JOB_END}}'
   # --- Addresses and places ---
-  - type: DOMICILIO
-    regex: '(?P<v>(?:C/|Calle|Avenida|Avda\.|Av\.|Plaza|Pza\.|Paseo|Pº|Camino|Ronda|Carretera|Ctra\.|Travesía|Glorieta|Urbanización|Urb\.|Polígono|Pol\.)\s+(?:[\w{{LOWER}}{{UPPER}}''.-]+\s+){0,6}?(?:n[ºo°]\.?\s*)?\d+[A-Za-z]?(?:,\s*\d+\s*[ºª°]\s*[A-Z]?\b)?)'
+  - type: DOMICILIO      # street + number: "C/ Mayor, 10, 2º izq.", "Calle Real s/n", "Polígono X, nave 7"
+    regex: '(?P<v>{{STREET}}\s+(?:[\w{{LOWER}}{{UPPER}}''.-]+\s+){0,6}?(?:[\w{{LOWER}}{{UPPER}}''.-]+,?\s*)?(?:(?i:n[ºo°]\.?|núm\.|num\.|número|nave|parcela|km\.?)\s*)?(?:\d+\s?[A-Za-z]?(?![\w{{LOWER}}/])|(?i:s/n)){{ADDRESS_TAIL}})'
+  - type: DOMICILIO      # street without number after "domicilio en": "domicilio en Calle Mayor"
+    regex: '(?i:domicili(?:o|ad[oa])(?:\s+(?:social|fiscal|actual|habitual))?(?:\s+en|\s*:)|direcci[óo]n\s*:|centro de trabajo\s*:|sede en)\s*(?P<v>{{STREET}}\s+(?:(?:de|del|de la|de los|la|el)\s+)?[{{UPPER}}][\w{{LOWER}}]*(?:\s+(?:(?:de|del|de la|de los|y)\s+)?(?!{{FORM_LABELS}})[{{UPPER}}][\w{{LOWER}}]*){0,4})'
   - {type: CP, regex: '(?i:c\.?\s?p\.?|código postal)\s*:?\s*(?P<v>\d{5})'}
   - {type: CP, regex: '\b(?P<v>(?:0[1-9]|[1-4]\d|5[0-2])\d{3})\b(?=,?\s+[{{UPPER}}])'}
   - {type: LUGAR, regex: '\b(?:0[1-9]|[1-4]\d|5[0-2])\d{3},?\s+(?P<v>{{PLACE}})'}     # city after a postal code
@@ -236,7 +279,8 @@ excel_columns:
   ESTADO_CIVIL: [estado civil]
   NSS: [nss, seguridad social, n seguridad social, num seguridad social, afiliacion, naf]
   CCC: [ccc, cuenta cotizacion, cuenta de cotizacion]
-  DOMICILIO: [direccion, domicilio, calle, via]
+  DOMICILIO: [direccion, domicilio, calle, via, direccion postal, domicilio social, domicilio fiscal,
+              centro de trabajo]
   CP: [cp, codigo postal, c p]
   LUGAR: [ciudad, localidad, municipio, provincia, poblacion, pais, lugar, lugar nacimiento]
   COORDENADAS: [coordenadas, gps, latitud, longitud, geolocalizacion]
@@ -249,7 +293,8 @@ excel_columns:
   IBAN: [iban, cuenta bancaria, n cuenta, numero de cuenta, cuenta]
   BIC: [bic, swift]
   TARJETA: [tarjeta]
-  CARGO: [puesto, cargo, categoria, categoria profesional, funcion]
-  EMPRESA: [empresa, razon social, cliente, proveedor]
+  CARGO: [puesto, cargo, categoria, categoria profesional, funcion, ocupacion, profesion, oficio]
+  EMPRESA: [empresa, razon social, cliente, proveedor, entidad, sociedad, compania, denominacion social,
+            nombre empresa, empresa usuaria]
   MATRICULA: [matricula, vehiculo]
   IMPORTE: [salario, sueldo, bruto, neto, importe, retribucion, nomina, salario bruto, salario neto]

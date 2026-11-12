@@ -29,11 +29,11 @@ Each detected value is replaced by `[TYPE_N]`. The same value gets the same labe
 | `NACIMIENTO` | `fecha de nacimiento 14/03/1991`, `nacida el 2 de mayo de 1990` | Context + date |
 | `FECHA` | `14/03/1991`, `2026-11-12`, `3 de noviembre de 2026`, `noviembre de 2026`, date cells | Format |
 | `EDAD` / `NACIONALIDAD` / `ESTADO_CIVIL` | `35 años de edad`, `nacionalidad española`, `estado civil soltera` | Context |
-| `DOMICILIO` | `Calle de Alcalá 145, 4º A`, `Avda. …`, `Plaza …` | Street type + number |
+| `DOMICILIO` | `Calle de Alcalá 145, 4º A`, `C/ Mayor, 10, 2º izq.`, `c/ de la Paz nº 14, bajo`, `Calle Real s/n`, `Avda. de América, 33 - 5º D`, `Polígono Industrial Las Fuentes, nave 7`, `Calle Gran Vía 28, Esc. 2, 4º Dcha.`, `Rambla …`, `Rúa …` | Street type (any case) + number or `s/n` (comma allowed) + staircase/floor/door/unit; street without number after `domicilio en`, `Dirección:`, `Centro de trabajo:`, `sede en` |
 | `CP` | `28009 Madrid`, `C.P. 28009` | Format + context |
 | `LUGAR` | `Madrid`, `En Sevilla, a …`, `nacida en Granada`, city after a postal code | Location list + context |
-| `CARGO` | `Director de Recursos Humanos`, `en calidad de …` | Job-title words + context |
-| `EMPRESA` | `Soluciones Digitales Iberia S.L.` | Legal-form suffix |
+| `CARGO` | `Director de Recursos Humanos`, `Oficial de 1ª`, `categoría profesional: Peón especialista`, `como camarero de sala`, `puesto: Mozo de almacén`, `puesto de dependiente` | Job-title and trade words (`JOB_TITLES`, capitalized anywhere, any case after `como`, `categoría`, `puesto`, `en calidad de`…); any words after an explicit `categoría`/`puesto`/`profesión` phrase until a punctuation mark, a form label or a linking word |
+| `EMPRESA` | `Soluciones Digitales Iberia S.L.`, `Tecnologías Avanzadas, S.L.`, `Construcciones Pérez SL`, `Consultora Atlántica S.A.U.`, `Hostelería del Sur S.L.L.`, `… S. Coop.`, `… C.B.`, `Fundación Esperanza Viva`, `Transportes Hermanos García`, `razón social: …` | Legal-form suffix (with or without dots, after a comma); organisation words (`ORG_WORDS`: Fundación, Asociación, Grupo, Transportes, Talleres…); context (`la mercantil`, `la empresa`, `razón social:`, `cliente:`) |
 | `IMPORTE` | `34.500 euros`, `40 €` | Amount + currency |
 
 ### Spreadsheets (Excel / CSV)
@@ -50,6 +50,8 @@ Each detected value is replaced by `[TYPE_N]`. The same value gets the same labe
 - **Scanned PDFs.** There is no OCR. With `pdf.remove_images: true` (default) scanned pages are blanked; with `false` they are kept and fail verification.
 - **Unsupported formats.** `.docx`, `.odt`, `.ods`, images and e-mails are not processed (they are reported as unsupported).
 - **Free-text context.** Sensitive facts expressed in prose (a diagnosis, a disciplinary reason) are not personal identifiers and are not detected.
-- **Layout.** PDF text is read line by line from left to right; multi-column layouts may join unrelated words, which can cause misses or false positives.
+- **Layout.** PDF text is read line by line from left to right; multi-column layouts may join unrelated words, which can cause misses or false positives. Common form labels (`FORM_LABELS`: `Domicilio`, `Categoría`, `Centro`…) are never taken as part of a name, company or job title, which limits the damage.
+- **Job titles without context.** A lower-case job title with no introducing phrase (`bajo la supervisión de la jefa de sala`) is not detected; capitalized titles and titles after `como`, `categoría`, `puesto`… are.
+- **Company names without clue.** A company name with no legal form, no organisation word and no context phrase (`trabaja en Iberdrola`) is missed.
 
 Always review anonymized documents before sharing them.

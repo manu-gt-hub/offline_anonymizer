@@ -48,6 +48,53 @@ def test_identifiers(text, kind, value):
 
 
 @pytest.mark.parametrize("text, value", [
+    ("domicilio en C/ Mayor, 10, 2º izq.", "C/ Mayor, 10, 2º izq."),                 # comma + floor
+    ("domicilio en Calle Real s/n, Toledo", "Calle Real s/n"),                       # no number
+    ("vive en c/ de la Paz nº 14, bajo", "c/ de la Paz nº 14, bajo"),                # lower-case c/
+    ("Avda. de América, 33 - 5º D", "Avda. de América, 33 - 5º D"),
+    ("en Polígono Industrial Las Fuentes, nave 7", "Polígono Industrial Las Fuentes, nave 7"),
+    ("en Calle Gran Vía 28, Esc. 2, 4º Dcha.", "Calle Gran Vía 28, Esc. 2, 4º Dcha."),  # staircase
+    ("Rambla de Catalunya 45", "Rambla de Catalunya 45"),
+    ("con domicilio en Calle Mayor, de esta ciudad", "Calle Mayor"),                # context only
+    ("Centro de trabajo: Paseo Marítimo Pablo Ruiz Picasso Grupo de cotización: 10",
+     "Paseo Marítimo Pablo Ruiz Picasso"),                                           # PDF columns
+])
+def test_addresses(text, value):
+    assert ("DOMICILIO", value) in kinds(text)
+
+
+@pytest.mark.parametrize("text, value", [
+    ("Tecnologías Avanzadas, S.L., con CIF", "Tecnologías Avanzadas, S.L."),       # comma
+    ("Construcciones Pérez SL", "Construcciones Pérez SL"),                          # no dots
+    ("Consultora Atlántica S.A.U.", "Consultora Atlántica S.A.U."),
+    ("Hostelería del Sur S.L.L.", "Hostelería del Sur S.L.L."),
+    ("Cooperativa Agrícola San Isidro S. Coop.", "Cooperativa Agrícola San Isidro S. Coop."),
+    ("la empresa Transportes Hermanos García", "Transportes Hermanos García"),      # no legal form
+    ("con la Fundación Esperanza Viva", "Fundación Esperanza Viva"),
+    ("Asociación Cultural Río Verde", "Asociación Cultural Río Verde"),
+    ("Razón social: Limpiezas Brillo Norte", "Limpiezas Brillo Norte"),
+    ("Empresa: Hostelería del Sur, S.L.L. Trabajadora: Rocío", "Hostelería del Sur, S.L.L."),
+])
+def test_companies(text, value):
+    assert ("EMPRESA", value) in kinds(text)
+
+
+@pytest.mark.parametrize("text, value", [
+    ("categoría profesional: Oficial de primera", "Oficial de primera"),
+    ("categoría: Peón especialista", "Peón especialista"),
+    ("con la categoría de oficial de 2ª", "oficial de 2ª"),
+    ("prestará servicios como camarero de sala", "camarero de sala"),
+    ("puesto: Mozo de almacén", "Mozo de almacén"),
+    ("Puesto: Mozo de almacén (sustituciones)", "Mozo de almacén"),
+    ("nivel salarial 4, puesto de dependiente", "dependiente"),
+    ("Categoría: Camarera de sala Centro de trabajo: X", "Camarera de sala"),     # next form label
+    ("en calidad de gerente de Transportes Hermanos García", "gerente"),          # company wins the rest
+])
+def test_job_titles(text, value):
+    assert ("CARGO", value) in kinds(text)
+
+
+@pytest.mark.parametrize("text, value", [
     ("De otra parte, Dña. Laura Martínez Gómez, mayor", "Laura Martínez Gómez"),   # title
     ("Fdo.: Javier Ortega Ruiz", "Javier Ortega Ruiz"),                          # signature
     ("lo realizará Marta Ruiz Navarro, con", "Marta Ruiz Navarro"),              # first-name list
@@ -75,9 +122,20 @@ def test_places():
     "La jornada será de 40 horas semanales entre las 8:00 y las 9:30 horas",
     "Reglamento (UE) 2016/679 y la Ley Orgánica 3/2018",
     "[PERSONA_1] firma con [DNI_1] en [LUGAR_1]",
+    "Publicado en el Boletín Oficial del Estado",
+    "como consecuencia de la jornada",
+    "La Empresa facilitará los medios",
+    "Grupo profesional 2 y Grupo de Cotización 7",
+    "las funciones propias de dicho puesto.",
+    "Por la empresa Recibí Fdo.:",
 ])
 def test_no_false_positives(text):
     assert kinds(text) == []
+
+
+def test_form_labels_are_not_part_of_names():
+    found = kinds("Trabajadora: Rocío Herrera Campos Domicilio: C/ Larios, 7")
+    assert ("PERSONA", "Rocío Herrera Campos") in found
 
 
 def test_propagation_keeps_one_label_per_person():

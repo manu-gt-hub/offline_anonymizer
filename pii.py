@@ -157,12 +157,18 @@ def detect(text: str, rules: Rules, known: list[Known] | None = None) -> list[Ma
     # A match strictly inside a longer match of the same type is dropped, so
     # "M. J. Sánchez Pérez" is hidden whole instead of leaving "M. J." behind.
     # The longer match inherits the key of a known value it contains, so it
-    # keeps the label of that person.
+    # keeps the label of that person. A longer match that will lose against a
+    # higher-priority match of another type does not hide the shorter one
+    # ("gerente de Transportes García": the company wins, "gerente" stays).
+    def beaten(d: Match) -> bool:
+        return any(o.kind != d.kind and o.prio < d.prio and o.start < d.end and d.start < o.end
+                   for o in candidates)
+
     longer: list[Match] = []
     for c in candidates:
         outer = next((d for d in candidates if d is not c and d.kind == c.kind
                       and d.start <= c.start and d.end >= c.end
-                      and (d.end - d.start) > (c.end - c.start)), None)
+                      and (d.end - d.start) > (c.end - c.start) and not beaten(d)), None)
         if outer is None:
             longer.append(c)
         elif c.known and not outer.known and (c.kind != "PERSONA" or same_person(outer.value, c.key)):

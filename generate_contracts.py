@@ -175,7 +175,8 @@ def employment_agreement():
         _p("<b>SEGUNDA. Teletrabajo.</b> La Trabajadora podrá prestar servicios a distancia dos "
            "días por semana, conforme a la Ley 10/2021, de 9 de julio, de trabajo a distancia. "
            "La Empresa facilitará los medios informáticos necesarios y abonará una compensación "
-           "de 40 euros mensuales en concepto de gastos."),
+           "de 40 euros mensuales en concepto de gastos. Los gastos de conexión corren a cargo "
+           "del empleado y la Empresa adaptará su puesto de trabajo a sus necesidades."),
         _p("<b>TERCERA. Retribución.</b> El salario bruto anual pasará a ser de 34.500 euros, "
            "distribuidos en 14 pagas, que se abonarán mediante transferencia bancaria a la cuenta "
            f"con IBAN {e['iban']}, titularidad de la Trabajadora."),

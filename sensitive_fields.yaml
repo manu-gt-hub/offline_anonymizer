@@ -86,7 +86,13 @@ definitions:
   # Words that may follow a job title: "de primera", "de 2ª", "de almacén"...
   JOB_QUALIFIER: '(?:de\s+|del\s+|de la\s+|en\s+)?(?!{{FORM_LABELS}})(?:\d{1,2}\s?[ºªa]\b|[{{LOWER}}{{UPPER}}][\w{{LOWER}}]*)'
   # Phrases introducing a professional category.
-  JOB_CONTEXT: '(?i:en calidad de|categoría(?:\s+profesional)?(?:\s+de|\s*:)|(?:puesto|cargo)(?:\s+de\s+trabajo)?(?:\s+de|\s*:)|profesión\s*:|ocupación\s*:|oficio\s*:|como|funciones\s+de)'
+  # Explicit phrases ("categoría profesional de", "puesto:"). "de" must be a
+  # whole word ("a cargo del empleado" is not a title) and "a cargo de" is
+  # excluded ("corren a cargo de la empresa").
+  JOB_CONTEXT_EXPLICIT: '(?i:en calidad de|categoría(?:\s+profesional)?(?:\s+de|\s*:)|(?<![Aa]\s)(?:puesto|cargo)(?:\s+de\s+trabajo)?(?:\s+de|\s*:)|profesión\s*:|ocupación\s*:|oficio\s*:)(?![\w{{LOWER}}])'
+  JOB_CONTEXT: '(?:{{JOB_CONTEXT_EXPLICIT}}|(?i:como|funciones\s+de)(?![\w{{LOWER}}]))'
+  # Words that never start a job title ("puesto de trabajo", "puesto de la...").
+  JOB_STOP: '(?!(?i:trabajo|la|el|lo|los|las|un|una|unos|unas|su|sus|dicho|dicha|este|esta|ese|esa|mismo|misma|nuestro|nuestra|cada|otro|otra)(?![\w{{LOWER}}]))'
   # Where a free-text category ends.
   JOB_END: '(?=\s*[,.;:()\n]|\s*$|\s+{{FORM_LABELS}}|\s+(?i:y|e|dentro|con|en|desde|a partir|para|del grupo|grupo|nivel)\b)'
   # Company legal forms: S.L., SL, S.L.U., S.L.L., S.L.N.E., S.A., SA, S.A.U.,
@@ -251,7 +257,7 @@ patterns:
   - type: CARGO          # known title alone after a context phrase (no clear end)
     regex: '{{JOB_CONTEXT}}\s*(?P<v>(?i:{{JOB_TITLE}}))'
   - type: CARGO          # any category after an explicit phrase: "categoría profesional: Peón especialista"
-    regex: '(?i:en calidad de|categoría(?:\s+profesional)?(?:\s+de|\s*:)|(?:puesto|cargo)(?:\s+de\s+trabajo)?(?:\s+de|\s*:)|profesión\s*:|ocupación\s*:|oficio\s*:)\s*(?P<v>[{{LOWER}}{{UPPER}}]+(?:\s+{{JOB_QUALIFIER}}){0,3}?){{JOB_END}}'
+    regex: '{{JOB_CONTEXT_EXPLICIT}}\s*(?P<v>{{JOB_STOP}}[{{LOWER}}{{UPPER}}]+(?:\s+{{JOB_QUALIFIER}}){0,3}?){{JOB_END}}'
   - type: CARGO          # lower-case title after an article: "bajo la supervisión de la jefa de sala"
     regex: '(?<![\w{{LOWER}}])(?i:el|la|los|las|un|una|su|sus|del|al|nuestr[oa])\s+(?P<v>(?:{{JOB_TITLES_STRICT}})(?![\w{{LOWER}}])(?:\s+(?:de|del|de la|de los)\s+[{{LOWER}}]+(?![\w{{LOWER}}])){0,2})'
   # --- Addresses and places ---

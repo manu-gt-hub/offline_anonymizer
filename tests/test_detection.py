@@ -95,6 +95,9 @@ def test_companies(text, value):
     ("en calidad de gerente de Transportes Hermanos García", "gerente"),          # company wins the rest
     ("bajo la supervisión de la jefa de sala.", "jefa de sala"),                  # article, no context
     ("Habla con el conductor de reparto", "conductor de reparto"),
+    ("puesto de trabajo: Analista de Datos", "Analista de Datos"),
+    ("puesto de trabajo de camarero.", "camarero"),
+    ("cargo: Director financiero", "Director financiero"),
 ])
 def test_job_titles(text, value):
     assert ("CARGO", value) in kinds(text)
@@ -138,6 +141,11 @@ def test_places():
     "el responsable del tratamiento y el documento oficial",
     "la Trabajadora presta servicios para la Empresa desde",
     "trabaja en esta empresa",
+    "los gastos corren a cargo del empleado.",                  # "cargo de" + "l empleado"
+    "a cargo de la empresa.",
+    "adaptación del puesto de trabajo.",                       # "puesto de" + "trabajo"
+    "el puesto de trabajo de la Trabajadora",
+    "CONTRATO DE TRABAJO",
 ])
 def test_no_false_positives(text):
     assert kinds(text) == []

@@ -12,6 +12,13 @@ input/  ──anonymize.py──▶  staging/  ──verify.py──▶  anonymi
 
 ```bash
 pip install -r requirements.txt
+python run_pipeline.py              # input/ -> staging/ -> anonymized/, with a summary
+python run_pipeline.py --generate   # same, creating the fictitious samples in input/ first
+```
+
+`run_pipeline.py` runs the two steps one after the other and ends with a summary: files released to `anonymized/`, files kept in `staging/` and why (values masked). It exits with code `1` if anything fails. The steps can also be run by hand:
+
+```bash
 python generate_contracts.py   # optional: fictitious sample documents in input/
 python anonymize.py            # input/  -> staging/
 python verify.py               # staging/ -> anonymized/ (or errors.log)
@@ -45,6 +52,7 @@ Every rule lives in one file shared by both scripts: [sensitive_fields.yaml](sen
 | Path | Purpose |
 |---|---|
 | `anonymize.py` | Anonymizes `input/` into `staging/` |
+| `run_pipeline.py` | Runs `anonymize.py` + `verify.py` in sequence and prints a summary |
 | `verify.py` | Verifies `staging/`, moves clean files to `anonymized/`, writes `errors.log` ([docs/verification.md](docs/verification.md)) |
 | `pii.py` | Detection engine shared by both scripts (loads the YAML) |
 | `formats.py` | Readers/writers for PDF, Excel, legacy Excel, CSV and text |

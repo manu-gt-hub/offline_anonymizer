@@ -3,17 +3,27 @@
 PDF:
 - input/acuerdo_laboral.pdf               (employment agreement)
 - input/contrato_trabajo_indefinido.pdf   (permanent employment contract)
+- input/nomina_octubre_2026.pdf           (payslip from another employer, table layout)
 Excel:
 - input/plantilla_empleados.xlsx          (employee master data + payroll sheet)
 - input/registro_incidencias.xlsx         (HR incident log with free-text notes)
+- input/proveedores.xlsx                  (suppliers: company names, contacts, addresses)
 CSV / text:
 - input/fichajes.csv                      (time clock export with unhelpful headers)
 - input/nota_interna.txt                  (free-text internal memo)
+- input/certificado_empresa.txt           (company certificate: trades, organisations, addresses)
+
+Addresses, company names and professional categories are written in many
+different formats on purpose (comma before the number, "s/n", staircase and
+floor, legal form with or without dots, lower-case trades...).
 
 The document text is in Spanish because they are Spanish HR documents.
 
-Usage: python generate_contracts.py
+Usage:
+    python generate_contracts.py              # -> input/
+    python generate_contracts.py -o other/
 """
+import argparse
 import csv
 import datetime as dt
 from pathlib import Path
@@ -21,6 +31,7 @@ from pathlib import Path
 from openpyxl import Workbook
 from openpyxl.comments import Comment
 from openpyxl.styles import Font, PatternFill
+from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -361,6 +372,12 @@ def incidents_workbook():
         (dt.date(2026, 11, 9), "Javier Ortega Ruiz",
          "Revisión de salarios del departamento con el Director de Recursos Humanos.",
          "Pendiente"),
+        (dt.date(2026, 11, 10), "Rocío Herrera Campos",
+         "Nueva dirección: C/ Larios, 7 - 2º Izq. Pasa a la categoría profesional de jefa de sala.",
+         "Cerrada"),
+        (dt.date(2026, 11, 11), "Andrei Popescu",
+         "Cedido por la empresa usuaria Logística Sur Andalucía, S.A. para trabajar como carretillero.",
+         "Abierta"),
     ]
     _sheet(ws, ["Fecha", "Empleado", "Descripción", "Estado"], rows, [12, 28, 95, 12])
     for row in ws.iter_rows(min_row=2):
@@ -400,17 +417,168 @@ def internal_memo_txt():
         "lo aprueba. Contacto: laura.martinez91@gmail.com / 654 321 987.\n"
         "DNI 12.345.678-Z, nº de empleado EMP-0042, BIC CAIXESBBXXX.\n"
         "Fecha de la reunión: 18/11/2026 en Sevilla.\n"
+        "Reunión previa con el proveedor Limpiezas Brillo Norte SL en su sede de "
+        "Avda. de América, 33 - 5º D, Madrid.\n"
+        "A partir de enero Laura ocupará el puesto de coordinadora de analistas.\n"
     )
     path = INPUT_DIR / "nota_interna.txt"
     path.write_text(text, encoding="utf-8")
     print(f"Generated: {path}")
 
 
+# ---------------------------------------------------------------------------
+# More variety: payslip, supplier list and company certificate
+# ---------------------------------------------------------------------------
+PAYSLIP_EMPLOYER = {
+    "name": "Hostelería del Sur, S.L.L.",
+    "cif": "B29123456",
+    "address": "C/ Larios, 7 - 2º Izq.",
+    "postal_code": "29005",
+    "city": "Málaga",
+    "ccc": "29/7654321/03",
+    "workplace": "Paseo Marítimo Pablo Ruiz Picasso s/n",
+}
+
+PAYSLIP_EMPLOYEE = {
+    "name": "Rocío Herrera Campos",
+    "id": "34567890V",
+    "nss": "29/34567890/11",
+    "category": "Camarera de sala",
+    "address": "Calle Real s/n",
+    "postal_code": "29700",
+    "city": "Vélez-Málaga",
+    "iban": "ES66 2100 0813 6101 2345 6789",
+}
+
+
+def payslip_pdf():
+    """Payslip laid out as tables: labels and values share a line with the
+    other column, as in real payroll software exports."""
+    c, e = PAYSLIP_EMPLOYER, PAYSLIP_EMPLOYEE
+    cell = ParagraphStyle("Cell", parent=BODY, fontSize=8.5, leading=11, alignment=0, spaceAfter=0)
+    grid = TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+                       ("VALIGN", (0, 0), (-1, -1), "TOP")])
+
+    def table(rows, widths):
+        tbl = Table([[_p(x, cell) for x in r] for r in rows], colWidths=widths)
+        tbl.setStyle(grid)
+        return tbl
+
+    f = [
+        _p("RECIBO INDIVIDUAL JUSTIFICATIVO DEL PAGO DE SALARIOS", TITLE),
+        table([[f"<b>Empresa:</b> {c['name']}", f"<b>Trabajadora:</b> {e['name']}"],
+               [f"<b>Domicilio:</b> {c['address']}, {c['postal_code']} {c['city']}",
+                f"<b>DNI:</b> {e['id']}"],
+               [f"<b>CIF:</b> {c['cif']}", f"<b>Nº afiliación S.S.:</b> {e['nss']}"],
+               [f"<b>C.C.C.:</b> {c['ccc']}", f"<b>Categoría:</b> {e['category']}"],
+               [f"<b>Centro de trabajo:</b> {c['workplace']}, {c['city']}",
+                "<b>Grupo de cotización:</b> 10"],
+               ["<b>Periodo:</b> 01/10/2026 a 31/10/2026", "<b>Antigüedad:</b> 15/06/2021"]],
+              [8.2 * cm, 8.2 * cm]),
+        Spacer(1, 0.4 * cm),
+        table([["<b>Concepto</b>", "<b>Devengos</b>", "<b>Deducciones</b>"],
+               ["Salario base", "1.320,00 €", ""],
+               ["Plus de transporte", "85,50 €", ""],
+               ["Horas extraordinarias", "96,00 €", ""],
+               ["Contingencias comunes (4,70 %)", "", "70,57 €"],
+               ["IRPF (8 %)", "", "120,12 €"],
+               ["<b>Líquido a percibir</b>", "<b>1.310,81 €</b>", ""]],
+              [8.2 * cm, 4.1 * cm, 4.1 * cm]),
+        Spacer(1, 0.4 * cm),
+        _p(f"Transferencia a la cuenta {e['iban']}, titular {e['name']}, con domicilio en "
+           f"{e['address']}, {e['postal_code']} {e['city']}."),
+        _p("Presta servicios como camarera de sala y, los fines de semana, con la categoría "
+           "profesional de ayudante de cocina, bajo la supervisión de la jefa de sala."),
+        Spacer(1, 0.6 * cm),
+        _signatures("Antonio Morales Vega", ("Recibí", e["name"])),
+    ]
+    _build(INPUT_DIR / "nomina_octubre_2026.pdf", "Nómina octubre 2026", f)
+
+
+def suppliers_workbook():
+    """Supplier list: companies in every legal-form spelling, contacts and
+    addresses in columns and in free-text notes."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Proveedores"
+    rows = [
+        ("Limpiezas Brillo Norte SL", "B48123456", "Itziar Etxeberria Goikoetxea", "944 123 456",
+         "itziar@brillonorte.es", "Calle Licenciado Poza 31, 2º dcha., 48011 Bilbao",
+         "Limpieza de oficinas", "Contrato renovado por Javier Ortega Ruiz."),
+        ("Talleres Mecánicos Ebro", "B50987654", "Jorge Lázaro Pina", "976 555 012",
+         "taller@ebro-mecanica.es", "Polígono Malpica, parcela 12, 50016 Zaragoza",
+         "Mantenimiento de la flota", "Revisión del vehículo 4821 KLM por el mecánico de guardia."),
+        ("Consultora Atlántica S.A.U.", "A15123456", "Noelia Castro Varela", "+34 981 222 333",
+         "ncastro@atlantica-consultora.es", "Rúa do Vilar 14, 15705 Santiago de Compostela",
+         "Auditoría de protección de datos",
+         "Interlocutora: la Sra. Castro, en calidad de responsable de cumplimiento."),
+        ("Asociación Cultural Río Verde", "G28123456", "Mar Ibáñez Rubio", "611 444 555",
+         "info@rioverde.org", "C/ de la Paz nº 14, bajo, 28012 Madrid", "Actividades de RSC",
+         "Colabora como monitor de tiempo libre Ahmed Benali Haddad."),
+        ("Construcciones Pérez, S.A.", "A50111222", "Ramón Pérez Gil", "976 333 444",
+         "obras@construccionesperez.es", "Ctra. de Logroño km 5, nave 3, 50011 Zaragoza",
+         "Reforma de la sede", "Domicilio social en Avenida de Cataluña, 120, 50014 Zaragoza."),
+    ]
+    _sheet(ws, ["Razón social", "CIF", "Persona de contacto", "Teléfono", "Email", "Dirección",
+                "Servicio", "Observaciones"], rows, [32, 12, 30, 16, 32, 46, 30, 60])
+
+    centres = wb.create_sheet("Centros de trabajo")
+    _sheet(centres, ["Centro", "Domicilio social", "Responsable", "Categoría"], [
+        ("Sede central", "Calle de Alcalá 145, 4º A, 28009 Madrid", "Javier Ortega Ruiz",
+         "Director de Recursos Humanos"),
+        ("Almacén", "Polígono Industrial Las Fuentes, nave 7, 50014 Zaragoza", "Andrei Popescu",
+         "oficial de 2ª"),
+        ("Tienda", "Avda. de América, 33 - 5º D, 28002 Madrid", "Rocío Herrera Campos",
+         "jefa de sala"),
+    ], [16, 50, 28, 30])
+
+    _fill_metadata(wb, "Proveedores y centros")
+    path = INPUT_DIR / "proveedores.xlsx"
+    wb.save(path)
+    print(f"Generated: {path}")
+
+
+def company_certificate_txt():
+    text = (
+        "CERTIFICADO DE EMPRESA\n\n"
+        "Dña. Pilar Gutiérrez Soto, en calidad de gerente de Transportes Hermanos García, "
+        "con CIF B50123456 y domicilio social en Polígono Industrial Las Fuentes, nave 7, "
+        "50014 Zaragoza,\n\n"
+        "CERTIFICA:\n\n"
+        "Que D. Andrei Popescu, con NIE X1234567L y domicilio en Calle Real s/n, 44001 Teruel, "
+        "presta servicios en esta empresa desde el 03/04/2018 con la categoría profesional de "
+        "oficial de 2ª, desempeñando el puesto de conductor de reparto.\n"
+        "Que anteriormente trabajó como peón especialista en Construcciones Pérez SL, con sede en "
+        "C/ del Ebro, 22, bajo, Zaragoza.\n"
+        "Que colabora como voluntario con la Fundación Esperanza Viva y con la Asociación "
+        "Cultural Río Verde.\n"
+        "Categoría profesional: Oficial de primera conductor\n"
+        "Puesto: Mozo de almacén (sustituciones)\n\n"
+        "Y para que conste, se expide en Zaragoza, a 12 de noviembre de 2026.\n\n"
+        "Fdo.: Pilar Gutiérrez Soto\n"
+    )
+    path = INPUT_DIR / "certificado_empresa.txt"
+    path.write_text(text, encoding="utf-8")
+    print(f"Generated: {path}")
+
+
+GENERATORS = [employment_agreement, permanent_contract, payslip_pdf, employees_workbook,
+              incidents_workbook, suppliers_workbook, time_clock_csv, internal_memo_txt,
+              company_certificate_txt]
+
+
+def main(argv=None) -> int:
+    global INPUT_DIR
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("-o", "--output", type=Path, default=INPUT_DIR,
+                    help="folder where the sample documents are written (default: input/)")
+    args = ap.parse_args(argv)
+    INPUT_DIR = args.output
+    INPUT_DIR.mkdir(parents=True, exist_ok=True)
+    for generate in GENERATORS:
+        generate()
+    return 0
+
+
 if __name__ == "__main__":
-    INPUT_DIR.mkdir(exist_ok=True)
-    employment_agreement()
-    permanent_contract()
-    employees_workbook()
-    incidents_workbook()
-    time_clock_csv()
-    internal_memo_txt()
+    raise SystemExit(main())

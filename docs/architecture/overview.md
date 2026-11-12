@@ -28,7 +28,8 @@ flowchart LR
 | `formats.py` | Loads every tabular format into an in-memory openpyxl workbook and writes it back (CSV keeps its delimiter, `.xls` becomes `.xlsx`); text decoding (UTF-8 / Windows-1252). |
 | `anonymize.py` | Two passes per file: (1) detect and collect values to propagate, (2) replace. PDFs: PyMuPDF redaction + labels drawn in place + scrub (metadata, images, attachments, JS, links, annotations, forms, bookmarks). Spreadsheets: column/cell replacement + property/comment/hyperlink/image removal. |
 | `verify.py` | Independent gate: re-detection on the output, cross-check against the original's values, metadata checks. Moves clean files, keeps failing ones, writes `errors.log`. |
-| `generate_contracts.py` | Fictitious samples covering every rule; used by the end-to-end tests. |
+| `run_pipeline.py` | Convenience runner: (optionally generates the samples,) runs `anonymize.py` then `verify.py` as separate processes and prints a summary with the masked problems from `errors.log`. Adds no logic of its own. |
+| `generate_contracts.py` | Fictitious samples covering every rule, with deliberately varied formats; used by the end-to-end tests. |
 
 ## Key design points
 

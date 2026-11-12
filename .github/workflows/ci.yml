@@ -1,0 +1,14 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Add the toolchain setup for your stack here (actions/setup-node, actions/setup-python…).
+      - run: bash scripts/check.sh

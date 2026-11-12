@@ -1,17 +1,17 @@
-"""Generate sample HR documents with fictitious personal data in input/.
+"""Generate sample HR documents with fictitious personal data in data/input/.
 
 PDF:
-- input/acuerdo_laboral.pdf               (employment agreement)
-- input/contrato_trabajo_indefinido.pdf   (permanent employment contract)
-- input/nomina_octubre_2026.pdf           (payslip from another employer, table layout)
+- data/input/acuerdo_laboral.pdf          (employment agreement)
+- data/input/contrato_trabajo_indefinido.pdf   (permanent employment contract)
+- data/input/nomina_octubre_2026.pdf      (payslip from another employer, table layout)
 Excel:
-- input/plantilla_empleados.xlsx          (employee master data + payroll sheet)
-- input/registro_incidencias.xlsx         (HR incident log with free-text notes)
-- input/proveedores.xlsx                  (suppliers: company names, contacts, addresses)
+- data/input/plantilla_empleados.xlsx     (employee master data + payroll sheet)
+- data/input/registro_incidencias.xlsx    (HR incident log with free-text notes)
+- data/input/proveedores.xlsx             (suppliers: company names, contacts, addresses)
 CSV / text:
-- input/fichajes.csv                      (time clock export with unhelpful headers)
-- input/nota_interna.txt                  (free-text internal memo)
-- input/certificado_empresa.txt           (company certificate: trades, organisations, addresses)
+- data/input/fichajes.csv                 (time clock export with unhelpful headers)
+- data/input/nota_interna.txt             (free-text internal memo)
+- data/input/certificado_empresa.txt      (company certificate: trades, organisations, addresses)
 
 Addresses, company names and professional categories are written in many
 different formats on purpose (comma before the number, "s/n", staircase and
@@ -20,8 +20,8 @@ floor, legal form with or without dots, lower-case trades...).
 The document text is in Spanish because they are Spanish HR documents.
 
 Usage:
-    python generate_contracts.py              # -> input/
-    python generate_contracts.py -o other/
+    python run.py generate                    # -> data/input/
+    python run.py generate -o other/
 """
 import argparse
 import csv
@@ -38,7 +38,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-INPUT_DIR = Path(__file__).parent / "input"
+INPUT_DIR = Path(__file__).resolve().parent.parent / "data" / "input"
 
 # ---------------------------------------------------------------------------
 # Fictitious data
@@ -574,7 +574,7 @@ def main(argv=None) -> int:
     global INPUT_DIR
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-o", "--output", type=Path, default=INPUT_DIR,
-                    help="folder where the sample documents are written (default: input/)")
+                    help="folder where the sample documents are written (default: data/input/)")
     args = ap.parse_args(argv)
     INPUT_DIR = args.output
     INPUT_DIR.mkdir(parents=True, exist_ok=True)

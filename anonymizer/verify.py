@@ -1,4 +1,4 @@
-"""Verify the anonymized files in staging/ and release the clean ones.
+"""Verify the anonymized files in data/staging/ and release the clean ones.
 
 For every file in staging/:
   1. Re-runs the detection rules (sensitive_fields.yaml) on its content:
@@ -16,8 +16,8 @@ on each run and removed when everything passes.
 No LLM, no ML model and no network calls are used.
 
 Usage:
-    python verify.py
-    python verify.py -s staging/ -o anonymized/ --source input/
+    python run.py verify
+    python run.py verify -s staging/ -o anonymized/ --source input/
 Exit code: 0 if every file passed, 1 otherwise.
 """
 from __future__ import annotations
@@ -32,7 +32,7 @@ from pathlib import Path
 import pymupdf
 from openpyxl import Workbook
 
-from formats import (
+from anonymizer.formats import (
     PDF_EXT,
     SUPPORTED_EXT,
     TABLE_EXT,
@@ -43,8 +43,8 @@ from formats import (
     read_text,
     source_for,
 )
-from pii import (
-    BASE_DIR,
+from anonymizer.pii import (
+    DATA_DIR,
     LABEL_RE,
     Match,
     Rules,
@@ -59,7 +59,7 @@ from pii import (
     sensitive_columns,
 )
 
-LOG_PATH = BASE_DIR / "errors.log"
+LOG_PATH = DATA_DIR / "errors.log"
 
 
 def _squash(text: str) -> str:
@@ -240,14 +240,14 @@ def verify_file(path: Path, source: Path | None, rules: Rules) -> list[str]:
     return [f"unsupported file type: {ext} (supported: {', '.join(sorted(SUPPORTED_EXT))})"]
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("-s", "--staging", type=Path, default=BASE_DIR / "staging")
-    ap.add_argument("-o", "--output", type=Path, default=BASE_DIR / "anonymized")
-    ap.add_argument("--source", type=Path, default=BASE_DIR / "input",
+    ap.add_argument("-s", "--staging", type=Path, default=DATA_DIR / "staging")
+    ap.add_argument("-o", "--output", type=Path, default=DATA_DIR / "anonymized")
+    ap.add_argument("--source", type=Path, default=DATA_DIR / "input",
                     help="folder with the original files, used for the cross-check")
     ap.add_argument("--log", type=Path, default=LOG_PATH, help="where to write the error log")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     rules = load_rules()
     files = sorted(f for f in args.staging.glob("*") if f.is_file() and not is_ignored(f)) \

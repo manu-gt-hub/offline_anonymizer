@@ -1,6 +1,6 @@
 # Detection rules
 
-What `offline_anonymizer` detects, how, and what it can miss. The rules themselves are in [`sensitive_fields.yaml`](../sensitive_fields.yaml); see [configuration.md](configuration.md) for the format.
+What `offline_anonymizer` detects, how, and what it can miss. The rules themselves are in [`config/sensitive_fields.yaml`](../config/sensitive_fields.yaml); see [configuration.md](configuration.md) for the format.
 
 Detection is deterministic and offline: regular expressions, word lists, spreadsheet header keywords and column-content analysis. No LLM, ML model or network service is involved, by design (see the Decisions table in [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md)).
 

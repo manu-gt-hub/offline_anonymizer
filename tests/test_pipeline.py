@@ -6,11 +6,9 @@ from pathlib import Path
 
 import pytest
 
-import anonymize
-import generate_contracts
-import pii
-import verify
-from formats import output_name
+from anonymizer import anonymize, pii, verify
+from anonymizer.formats import output_name
+from tools import generate_contracts
 
 ROOT = Path(__file__).resolve().parent.parent
 RULES = pii.load_rules()
@@ -57,11 +55,11 @@ def test_cli_moves_clean_files_and_logs_failures(samples, tmp_path):
     _, input_dir = samples
     staging, out, log = tmp_path / "staging", tmp_path / "anonymized", tmp_path / "errors.log"
     run = [sys.executable, "-X", "utf8"]
-    subprocess.run(run + [str(ROOT / "anonymize.py"), "-i", str(input_dir), "-o", str(staging)],
+    subprocess.run(run + [str(ROOT / "run.py"), "anonymize", "-i", str(input_dir), "-o", str(staging)],
                    check=True, capture_output=True)
     # Put one original (not anonymized) file into staging: it must be rejected.
     shutil.copy(input_dir / "nota_interna.txt", staging / "nota_interna.txt")
-    result = subprocess.run(run + [str(ROOT / "verify.py"), "-s", str(staging), "-o", str(out),
+    result = subprocess.run(run + [str(ROOT / "run.py"), "verify", "-s", str(staging), "-o", str(out),
                                    "--source", str(input_dir), "--log", str(log)], capture_output=True)
     assert result.returncode == 1
     assert sorted(p.name for p in staging.iterdir()) == ["nota_interna.txt"]
@@ -73,7 +71,7 @@ def test_cli_moves_clean_files_and_logs_failures(samples, tmp_path):
 
 def _run_pipeline(tmp_path, *extra):
     dirs = {name: tmp_path / name for name in ("input", "staging", "anonymized")}
-    cmd = [sys.executable, "-X", "utf8", str(ROOT / "run_pipeline.py"), "-i", str(dirs["input"]),
+    cmd = [sys.executable, "-X", "utf8", str(ROOT / "run.py"), "pipeline", "-i", str(dirs["input"]),
            "-s", str(dirs["staging"]), "-o", str(dirs["anonymized"]),
            "--log", str(tmp_path / "errors.log"), *extra]
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8"), dirs

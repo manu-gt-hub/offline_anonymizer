@@ -50,7 +50,7 @@ product:
   product_with_digital_elements_sold: false # Cyber Resilience Act
 
 evaluation:
-  include: ["*.py", "*.yaml", "docs/**", "*.md"]
-  exclude: ["**/fixtures/**", "input/**", "staging/**", "anonymized/**"]
+  include: ["**/*.py", "**/*.yaml", "docs/**", "*.md"]
+  exclude: ["**/fixtures/**", "data/**", "input/**", "staging/**", "anonymized/**"]
   send_to_llm: false      # true ONLY if the client contract allows sending code/docs to an LLM API
   notes: "Local CLI. Documents stay in git-ignored local folders and are never committed (pre-commit hook)."

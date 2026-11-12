@@ -1,19 +1,19 @@
-"""Run the whole pipeline in one go: anonymize.py, then verify.py, with a summary.
+"""Run the whole pipeline in one go: anonymize, then verify, with a summary.
 
-    input/  --anonymize.py-->  staging/  --verify.py-->  anonymized/
+    data/input/  --anonymize-->  data/staging/  --verify-->  data/anonymized/
                                               |
-                                              +-- failures stay in staging/ + errors.log
+                                              +-- failures stay in data/staging/ + data/errors.log
 
 Each step is run as its own process (exactly as if launched by hand) and its
 output is shown live. At the end a summary tells which files were released,
-which were kept in staging/ and why (from errors.log, values already masked).
+which were kept in staging and why (from the log, values already masked).
 
 Nothing here sends data anywhere: both steps are offline and rule-based.
 
 Usage:
-    python run_pipeline.py                 # input/ -> staging/ -> anonymized/
-    python run_pipeline.py --generate      # first create the fictitious samples in input/
-    python run_pipeline.py -i in/ -s st/ -o out/ --log st/errors.log
+    python run.py pipeline                 # data/input/ -> data/staging/ -> data/anonymized/
+    python run.py pipeline --generate      # first create the fictitious samples in data/input/
+    python run.py pipeline -i in/ -s st/ -o out/ --log st/errors.log
 Exit code: 0 if every file was anonymized and passed verification, 1 otherwise.
 """
 from __future__ import annotations
@@ -25,7 +25,8 @@ import sys
 import time
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"
 LINE = "=" * 72
 
 
@@ -33,9 +34,9 @@ def _header(title: str) -> None:
     print(f"\n{LINE}\n{title}\n{LINE}", flush=True)
 
 
-def _run(script: str, args: list[str]) -> tuple[int, list[str], float]:
-    """Run a pipeline script, echo its output live and return (code, lines, seconds)."""
-    cmd = [sys.executable, "-X", "utf8", str(BASE_DIR / script), *args]
+def _run(command: str, args: list[str]) -> tuple[int, list[str], float]:
+    """Run a step through run.py (own process), echo its output live and return (code, lines, seconds)."""
+    cmd = [sys.executable, "-X", "utf8", str(ROOT / "run.py"), command, *args]
     start = time.perf_counter()
     lines: list[str] = []
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -64,10 +65,10 @@ def _log_problems(log: Path) -> dict[str, list[str]]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("-i", "--input", type=Path, default=BASE_DIR / "input")
-    ap.add_argument("-s", "--staging", type=Path, default=BASE_DIR / "staging")
-    ap.add_argument("-o", "--output", type=Path, default=BASE_DIR / "anonymized")
-    ap.add_argument("--log", type=Path, default=BASE_DIR / "errors.log")
+    ap.add_argument("-i", "--input", type=Path, default=DATA_DIR / "input")
+    ap.add_argument("-s", "--staging", type=Path, default=DATA_DIR / "staging")
+    ap.add_argument("-o", "--output", type=Path, default=DATA_DIR / "anonymized")
+    ap.add_argument("--log", type=Path, default=DATA_DIR / "errors.log")
     ap.add_argument("--generate", action="store_true",
                     help="create the fictitious sample documents in the input folder first")
     ap.add_argument("--max-problems", type=int, default=5,
@@ -80,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.generate:
         step += 1
         _header(f"[{step}/{steps}] Generating fictitious samples -> {args.input}")
-        code, _, secs = _run("generate_contracts.py", ["-o", str(args.input)])
+        code, _, secs = _run("generate", ["-o", str(args.input)])
         if code != 0:
             print(f"\nResult: FAILED - sample generation exited with code {code}.")
             return 1
@@ -88,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
 
     step += 1
     _header(f"[{step}/{steps}] Anonymizing {args.input} -> {args.staging}")
-    code, lines, secs = _run("anonymize.py", ["-i", str(args.input), "-o", str(args.staging)])
+    code, lines, secs = _run("anonymize", ["-i", str(args.input), "-o", str(args.staging)])
     print(f"  ({secs:.1f}s)")
     anonymized = [ln.split(" -> ")[0] for ln in lines if " -> " in ln and "items redacted" in ln]
     skipped = [ln.split()[1].rstrip(":") for ln in lines if ln.startswith("SKIPPED ")]
@@ -102,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
 
     step += 1
     _header(f"[{step}/{steps}] Verifying {args.staging} -> {args.output}")
-    v_code, v_lines, v_secs = _run("verify.py", ["-s", str(args.staging), "-o", str(args.output),
+    v_code, v_lines, v_secs = _run("verify", ["-s", str(args.staging), "-o", str(args.output),
                                                  "--source", str(args.input), "--log", str(args.log)])
     print(f"  ({v_secs:.1f}s)")
     passed = [m.group(1) for ln in v_lines if (m := re.match(r"OK\s+(\S+)", ln))]
@@ -136,8 +137,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print("\nResult: FAILED")
     if failed:
-        print(f"  - Fix the detection (sensitive_fields.yaml) for what {args.log.name} reports,")
-        print("    then run this script again. Never edit the files in staging/ by hand.")
+        print(f"  - Fix the detection (config/sensitive_fields.yaml) for what {args.log.name} reports,")
+        print("    then run this script again. Never edit the files in data/staging/ by hand.")
     if errored:
         print("  - Some files could not be read (corrupt, password-protected...): see above.")
     return 1

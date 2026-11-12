@@ -1,4 +1,4 @@
-"""Anonymize the files in input/ and write the results to staging/.
+"""Anonymize the files in data/input/ and write the results to data/staging/.
 
 Detection is 100% local and rule-based (see sensitive_fields.yaml and pii.py):
 no LLM, no ML model, no network calls, no external services.
@@ -17,12 +17,12 @@ Text:       .txt / .md files go through the free-text patterns.
 The same value always gets the same label within a file, so the result stays
 readable. Metadata is removed from every output file.
 
-Files in staging/ must then be checked with verify.py, which moves them to
+Files in staging/ must then be checked with the verify step, which moves them to
 anonymized/ only if no sensitive data is left.
 
 Usage:
-    python anonymize.py                      # input/ -> staging/
-    python anonymize.py -i other/ -o out/
+    python run.py anonymize                  # data/input/ -> data/staging/
+    python run.py anonymize -i other/ -o out/
 """
 from __future__ import annotations
 
@@ -37,9 +37,19 @@ from openpyxl import Workbook
 from openpyxl.packaging.custom import CustomPropertyList
 from openpyxl.worksheet.header_footer import HeaderFooter
 
-from formats import PDF_EXT, TABLE_EXT, TEXT_EXT, is_ignored, load_table, output_name, read_text, save_table
-from pii import (
+from anonymizer.formats import (
+    PDF_EXT,
+    TABLE_EXT,
+    TEXT_EXT,
+    is_ignored,
+    load_table,
+    output_name,
+    read_text,
+    save_table,
+)
+from anonymizer.pii import (
     BASE_DIR,
+    DATA_DIR,
     Labeler,
     Match,
     Rules,
@@ -271,11 +281,11 @@ def anonymize_file(src: Path, dst: Path, rules: Rules) -> tuple[Counter, list[st
     raise ValueError(f"unsupported file type: {ext}")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("-i", "--input", type=Path, default=BASE_DIR / "input")
-    ap.add_argument("-o", "--output", type=Path, default=BASE_DIR / "staging")
-    args = ap.parse_args()
+    ap.add_argument("-i", "--input", type=Path, default=DATA_DIR / "input")
+    ap.add_argument("-o", "--output", type=Path, default=DATA_DIR / "staging")
+    args = ap.parse_args(argv)
 
     rules = load_rules()
     files = sorted(f for f in args.input.iterdir() if f.is_file() and not is_ignored(f)) \
@@ -302,7 +312,7 @@ def main() -> int:
         print(f"{src.name} -> {shown}  ({sum(summary.values())} items redacted; {detail})")
         for w in warnings:
             print(f"  WARNING: {w}")
-    print("Next step: python verify.py")
+    print("Next step: python run.py verify")
     return 1 if failed else 0
 
 

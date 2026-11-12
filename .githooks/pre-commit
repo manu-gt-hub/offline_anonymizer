@@ -18,9 +18,9 @@ if [ -n "$bad_files" ]; then
 fi
 
 # Documents (originals or anonymized) must never be committed, even with git add -f.
-data_files="$(printf '%s\n' "$files" | grep -E '^(input|staging|anonymized)/|(^|/)errors\.log$' || true)"
+data_files="$(printf '%s\n' "$files" | grep -E '^(data|input|staging|anonymized)/|(^|/)errors\.log$' || true)"
 if [ -n "$data_files" ]; then
-  echo "pre-commit: document data must never be committed (input/, staging/, anonymized/, errors.log):"
+  echo "pre-commit: document data must never be committed (data/: input, staging, anonymized, errors.log):"
   printf '  %s\n' $data_files; exit 1
 fi
 

@@ -1,5 +1,7 @@
 # Documents and their anonymized versions: NEVER commit anything in these folders
 # (they hold real personal data). Also enforced by .githooks/pre-commit.
+data/
+# Legacy locations (before the move to data/), kept ignored for safety.
 input/
 staging/
 anonymized/

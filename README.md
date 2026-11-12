@@ -3,28 +3,28 @@
 Rule-based anonymizer for Spanish HR and legal documents (contracts, employee spreadsheets, time-clock exports, memos) that runs **100% offline**: no LLM, no ML model, no network calls. Personal data is detected with regular expressions, word lists and spreadsheet column analysis, then **removed** (not just covered) and replaced with consistent labels such as `[PERSONA_1]` or `[DNI_2]`. A separate verification step only releases files in which no personal data or metadata is left.
 
 ```
-input/  ──anonymize.py──▶  staging/  ──verify.py──▶  anonymized/
-                                         │
-                                         └─ failures stay in staging/ + errors.log
+data/input/  ──anonymize──▶  data/staging/  ──verify──▶  data/anonymized/
+                                       │
+                                       └─ failures stay in data/staging/ + data/errors.log
 ```
 
 ## Quick start
 
 ```bash
 pip install -r requirements.txt
-python run_pipeline.py              # input/ -> staging/ -> anonymized/, with a summary
-python run_pipeline.py --generate   # same, creating the fictitious samples in input/ first
+python run.py pipeline              # data/input/ -> data/staging/ -> data/anonymized/, with a summary
+python run.py pipeline --generate   # same, creating the fictitious samples in data/input/ first
 ```
 
-`run_pipeline.py` runs the two steps one after the other and ends with a summary: files released to `anonymized/`, files kept in `staging/` and why (values masked). It exits with code `1` if anything fails. The steps can also be run by hand:
+`run.py pipeline` runs the two steps one after the other and ends with a summary: files released to `data/anonymized/`, files kept in `data/staging/` and why (values masked). It exits with code `1` if anything fails. The steps can also be run by hand:
 
 ```bash
-python generate_contracts.py   # optional: fictitious sample documents in input/
-python anonymize.py            # input/  -> staging/
-python verify.py               # staging/ -> anonymized/ (or errors.log)
+python run.py generate    # optional: fictitious sample documents in data/input/
+python run.py anonymize   # data/input/   -> data/staging/
+python run.py verify      # data/staging/ -> data/anonymized/ (or data/errors.log)
 ```
 
-Put your own documents in `input/` instead of (or next to) the samples. `verify.py` exits with code `1` if any file fails, so the pipeline can be scripted.
+Add `-h` after a command to see its options. Put your own documents in `data/input/` instead of (or next to) the samples. `run.py verify` exits with code `1` if any file fails, so the pipeline can be scripted.
 
 ## Supported files
 
@@ -45,23 +45,25 @@ The full catalogue, with examples and known limitations, is in [docs/detection-r
 
 ## Configuration
 
-Every rule lives in one file shared by both scripts: [sensitive_fields.yaml](sensitive_fields.yaml) (patterns, word lists, spreadsheet header keywords, options such as `disabled_types` or `pdf.remove_images`). See [docs/configuration.md](docs/configuration.md).
+Every rule lives in one file shared by both scripts: [config/sensitive_fields.yaml](config/sensitive_fields.yaml) (patterns, word lists, spreadsheet header keywords, options such as `disabled_types` or `pdf.remove_images`). See [docs/configuration.md](docs/configuration.md).
 
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `anonymize.py` | Anonymizes `input/` into `staging/` |
-| `run_pipeline.py` | Runs `anonymize.py` + `verify.py` in sequence and prints a summary |
-| `verify.py` | Verifies `staging/`, moves clean files to `anonymized/`, writes `errors.log` ([docs/verification.md](docs/verification.md)) |
-| `pii.py` | Detection engine shared by both scripts (loads the YAML) |
-| `formats.py` | Readers/writers for PDF, Excel, legacy Excel, CSV and text |
-| `sensitive_fields.yaml` | All detection rules |
-| `generate_contracts.py` | Generates fictitious sample documents for testing |
+| `run.py` | Single entry point: `pipeline`, `anonymize`, `verify`, `generate` |
+| `anonymizer/anonymize.py` | Anonymizes `data/input/` into `data/staging/` |
+| `anonymizer/verify.py` | Verifies `data/staging/`, moves clean files to `data/anonymized/`, writes `data/errors.log` ([docs/verification.md](docs/verification.md)) |
+| `anonymizer/pipeline.py` | Runs anonymize + verify in sequence and prints a summary |
+| `anonymizer/pii.py` | Detection engine shared by both steps (loads the YAML) |
+| `anonymizer/formats.py` | Readers/writers for PDF, Excel, legacy Excel, CSV and text |
+| `config/sensitive_fields.yaml` | All detection rules |
+| `tools/generate_contracts.py` | Generates fictitious sample documents for testing |
+| `data/` | Local documents (`input/`, `staging/`, `anonymized/`, `errors.log`); never committed |
 | `tests/` | Unit tests for the rules and end-to-end pipeline tests |
 | `docs/` | Architecture, configuration, detection rules, verification, project context |
 
-`input/`, `staging/`, `anonymized/` and `errors.log` are git-ignored and blocked by the pre-commit hook: **documents are never committed**, anonymized or not.
+`data/` is git-ignored and blocked by the pre-commit hook: **documents are never committed**, anonymized or not.
 
 ## Development
 

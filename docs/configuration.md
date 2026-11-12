@@ -1,6 +1,6 @@
 # Configuration reference
 
-All detection rules live in [`sensitive_fields.yaml`](../sensitive_fields.yaml). `anonymize.py` and `verify.py` load the same file through `pii.load_rules()`, so whatever is anonymized is also what is verified.
+All detection rules live in [`config/sensitive_fields.yaml`](../config/sensitive_fields.yaml). `anonymizer/anonymize.py` and `anonymizer/verify.py` load the same file through `pii.load_rules()`, so whatever is anonymized is also what is verified.
 
 ## Top-level options
 
@@ -62,6 +62,6 @@ Columns whose header matches nothing are classified by content (see `excel_conte
 
 1. Add the pattern(s) to `patterns` (and keywords to `excel_columns` if it appears as a column).
 2. Add a positive and, if relevant, a negative case to `tests/test_detection.py`.
-3. Add an example to `generate_contracts.py` so the end-to-end tests cover it.
+3. Add an example to `tools/generate_contracts.py` so the end-to-end tests cover it.
 4. Document it in [detection-rules.md](detection-rules.md).
-5. Run `bash scripts/check.sh` and the full pipeline (`python run_pipeline.py --generate`).
+5. Run `bash scripts/check.sh` and the full pipeline (`python run.py pipeline --generate`).

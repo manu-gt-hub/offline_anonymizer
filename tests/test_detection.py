@@ -1,7 +1,7 @@
 """Unit tests for the rule-based detection in pii.py (sensitive_fields.yaml)."""
 import pytest
 
-import pii
+from anonymizer import pii
 
 RULES = pii.load_rules()
 

@@ -1,6 +1,6 @@
 # Verification
 
-`verify.py` is the gate between `staging/` and `anonymized/`. A file is released only if every check passes; otherwise it stays in `staging/` and the problems are written to `errors.log`.
+`anonymizer/verify.py` (`python run.py verify`) is the gate between `data/staging/` and `data/anonymized/`. A file is released only if every check passes; otherwise it stays in `data/staging/` and the problems are written to `data/errors.log`.
 
 ## Checks
 
@@ -9,13 +9,13 @@
 | Re-run all detection rules on the content: nothing may be found | ✓ | ✓ (text and numeric cells, sheet names) | ✓ |
 | Sensitive columns (by header) contain only labels | | ✓ | ✓ (CSV) |
 | No date cells left | | ✓ | |
-| Cross-check: no sensitive value from the original in `input/` appears in the output | ✓ | ✓ | ✓ |
+| Cross-check: no sensitive value from the original in `data/input/` appears in the output | ✓ | ✓ | ✓ |
 | Metadata removed (info dict, XMP / document properties, custom properties) | ✓ | ✓ | |
 | No annotations, form fields, links, embedded files, bookmarks | ✓ | | |
 | No comments, hyperlinks, images, headers/footers | | ✓ | |
 | No images (if `pdf.remove_images`) and no scanned image-only pages | ✓ | | |
 
-The original is found in `--source` (default `input/`) by name (`x.xls` in `input/` matches `x.xlsx` in `staging/`). If it is missing, the cross-check is skipped and the console says so; the other checks still run.
+The original is found in `--source` (default `data/input/`) by name (`x.xls` in `input/` matches `x.xlsx` in `staging/`). If it is missing, the cross-check is skipped and the console says so; the other checks still run.
 
 A file that cannot be opened or raises an error during verification fails: it is never released.
 
@@ -42,5 +42,5 @@ staging/acuerdo_laboral.pdf
 ## Options
 
 ```
-python verify.py -s staging/ -o anonymized/ --source input/ --log errors.log
+python run.py verify -s data/staging/ -o data/anonymized/ --source data/input/ --log data/errors.log
 ```

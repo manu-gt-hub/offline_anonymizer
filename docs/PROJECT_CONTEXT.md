@@ -13,7 +13,7 @@
 ## Stack
 
 - **Languages / frameworks:** Python 3.10+ (CI on 3.12). PyMuPDF (PDF redaction), openpyxl (Excel), xlrd (legacy `.xls`), PyYAML (rules), ReportLab (sample PDFs). Dev: ruff, pytest.
-- **Data storage / hosting:** Local folders only (`input/`, `staging/`, `anonymized/`), all git-ignored. No database, no hosting.
+- **Data storage / hosting:** Local folders only (`data/input/`, `data/staging/`, `data/anonymized/`), all git-ignored. No database, no hosting.
 - **External services:** None. The tool makes no network calls.
 
 ## Constraints
@@ -22,7 +22,7 @@
 - **Access control (who can do what):** Whoever can read the local folders; the tool adds no access control of its own.
 - **Cost limits:** None (no paid services).
 - **Compliance:** see [compliance.yml](../compliance.yml).
-- **Other (performance, UI…):** Command-line only. Detection must be deterministic and explainable (rules in `sensitive_fields.yaml`).
+- **Other (performance, UI…):** Command-line only. Detection must be deterministic and explainable (rules in `config/sensitive_fields.yaml`).
 
 ## Decisions
 

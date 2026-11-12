@@ -15,8 +15,10 @@ from pathlib import Path
 
 import yaml
 
-BASE_DIR = Path(__file__).parent
-CONFIG_PATH = BASE_DIR / "sensitive_fields.yaml"
+# Repository root; documents live under data/, rules under config/.
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = BASE_DIR / "data"
+CONFIG_PATH = BASE_DIR / "config" / "sensitive_fields.yaml"
 # Labels written in place of sensitive data, e.g. [PERSONA_1].
 LABEL_RE = re.compile(r"^\[[A-Z_]+_\d+\]$")
 

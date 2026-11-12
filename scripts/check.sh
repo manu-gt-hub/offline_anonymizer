@@ -6,9 +6,9 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 
-LINT=""
-FORMAT=""
-TEST=""
+LINT="python -m ruff check ."
+FORMAT=""   # no formatter enforced (ruff lint only)
+TEST="python -m pytest -q"
 
 rc=0
 run() {

@@ -9,48 +9,48 @@
 # in the report; a wrong "false" silently hides obligations.
 
 schema_version: 1
-reviewed: TODO            # YYYY-MM-DD: last time you confirmed this file matches reality
+reviewed: 2026-11-12      # YYYY-MM-DD: last time you confirmed this file matches reality
 
 project:
-  name: TODO
-  client: TODO            # who commissions it ("own" if it is yours)
-  sector: TODO            # generic | energy | health | finance | education | public-sector | ecommerce | other
+  name: offline_anonymizer
+  client: unknown         # who commissions it ("own" if it is yours) - to confirm
+  sector: generic         # generic | energy | health | finance | education | public-sector | ecommerce | other
   countries: [ES]         # where the users / data subjects are
 
 roles:
-  controller: TODO        # who decides why and how personal data is processed (usually the client)
-  processors: []          # who processes it on their behalf, e.g. [self, aws, openai]
+  controller: unknown     # the organisation that owns the documents being anonymized - to confirm
+  processors: []          # none: the tool runs locally, no third party receives data
 
 personal_data:
-  processed: TODO
-  categories: []          # contact, identification, location, financial, behavioural, employees, minors
-  special_categories: []  # health, biometric, genetic, ethnic-origin, political, religious, sex-life, union, criminal
-  data_subjects: []       # customers, employees, patients, minors, public
-  large_scale: TODO
-  profiling_or_automated_decisions: TODO
+  processed: true         # reads documents with employees' personal data in order to remove it
+  categories: [identification, contact, location, financial, employees]
+  special_categories: [health]  # HR documents may mention sick leave; the tool does not target it, it may pass through
+  data_subjects: [employees]
+  large_scale: unknown
+  profiling_or_automated_decisions: false
 
 hosting:
-  regions: []             # e.g. [eu-west-1, on-prem-ES]
+  regions: [local]        # runs on the user's machine; no hosting
   providers: []
-  transfers_outside_eea: TODO
+  transfers_outside_eea: false
 
 ai:
-  used: TODO
-  role: TODO              # provider (you build/ship the AI system) | deployer (you use it) | none
-  purposes: []            # e.g. chatbot, scoring, recommendation, emotion-recognition, biometric-id
-  models: []              # vendor/model
-  interacts_with_people: TODO
-  generates_content: TODO
+  used: false             # deterministic rules (regex + word lists); no LLM or ML model
+  role: none              # provider (you build/ship the AI system) | deployer (you use it) | none
+  purposes: []
+  models: []
+  interacts_with_people: false
+  generates_content: false
 
 product:
-  public_website_or_app: TODO
-  sells_online: TODO                       # consumer / e-commerce rules
-  uses_cookies_or_trackers: TODO
-  essential_or_important_entity: TODO      # NIS2
-  product_with_digital_elements_sold: TODO # Cyber Resilience Act
+  public_website_or_app: false
+  sells_online: false                      # consumer / e-commerce rules
+  uses_cookies_or_trackers: false
+  essential_or_important_entity: unknown   # NIS2
+  product_with_digital_elements_sold: false # Cyber Resilience Act
 
 evaluation:
-  include: ["src/**", "docs/**", "*.md"]
-  exclude: ["**/fixtures/**", "data/**"]
+  include: ["*.py", "*.yaml", "docs/**", "*.md"]
+  exclude: ["**/fixtures/**", "input/**", "staging/**", "anonymized/**"]
   send_to_llm: false      # true ONLY if the client contract allows sending code/docs to an LLM API
-  notes: ""
+  notes: "Local CLI. Documents stay in git-ignored local folders and are never committed (pre-commit hook)."

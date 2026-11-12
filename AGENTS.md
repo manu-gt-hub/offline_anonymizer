@@ -30,17 +30,36 @@ If [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) still contains `TODO`, the
 ## Map
 
 ```
+anonymize.py              input/ -> staging/ (PDF, Excel, CSV, text)
+verify.py                 staging/ -> anonymized/, or errors.log on failure
+run_pipeline.py           runs anonymize.py + verify.py in sequence and prints a summary
+pii.py                    detection engine shared by both scripts
+formats.py                file readers/writers (xlsx, xls, csv, txt)
+sensitive_fields.yaml     ALL detection rules (patterns, word lists, column keywords, options)
+generate_contracts.py     fictitious sample documents for manual and automated tests
+tests/                    unit tests (rules) + end-to-end pipeline tests
+docs/configuration.md     YAML reference and how to add a new kind of data
+docs/detection-rules.md   what is detected, how, and known limitations
+docs/verification.md      checks performed by verify.py, errors.log format
 AGENTS.md                 rules for agents (this file); CLAUDE.md imports it
 docs/PROJECT_CONTEXT.md   what we build, stack, constraints, decisions
 docs/PROGRESS.md          session log + current state (newest first)
 docs/architecture/        architecture as Markdown + Mermaid (source of truth); slides/ for decks
 compliance.yml            compliance profile: facts about the project, read by compliance-hub
 scripts/check.sh          lint / format / test commands (used by pre-commit and CI)
-.githooks/                pre-commit (secrets + check.sh), commit-msg (Conventional Commits)
+.githooks/                pre-commit (secrets, document data, check.sh), commit-msg (Conventional Commits)
 .github/workflows/ci.yml  runs scripts/check.sh on push and PR
 .github/workflows/compliance.yml  opt-in compliance evaluation (PR, weekly, on rule updates)
 ```
 
 ## Project-specific rules
 
-- _None yet._
+- **Offline only.** Never add an LLM, ML/NER model, cloud API or any network call to the anonymization or verification path. Detection must stay deterministic and rule-based (see Decisions in PROJECT_CONTEXT). Proposing such a change requires the user's explicit approval and a `compliance.yml` update.
+- **Never commit documents.** Nothing under `input/`, `staging/`, `anonymized/` (nor `errors.log`) may be committed, even anonymized and even with `git add -f`; the pre-commit hook blocks it. Test data must come from `generate_contracts.py` (fictitious) inside a temp folder.
+- **Never read real documents into the conversation or send them anywhere.** Inspect results through the scripts' summaries and `errors.log` (values are masked). Only the fictitious samples may be opened for debugging.
+- **One source of truth for rules.** Detection rules live in `sensitive_fields.yaml`; do not hard-code patterns in Python. `anonymize.py` and `verify.py` must keep using the same rules (`pii.load_rules()`).
+- **Never weaken verification to make a file pass.** If `verify.py` flags something, fix the detection (or add the word to `NOT_A_NAME` for a false positive) and add a test.
+- **New kind of data checklist:** pattern in the YAML → test in `tests/test_detection.py` → example in `generate_contracts.py` → row in `docs/detection-rules.md`.
+- **Before a PR:** `bash scripts/check.sh` and the full pipeline (`python run_pipeline.py --generate`, or the three scripts by hand) must pass.
+- **Labels** are `[TYPE_N]` with upper-case ASCII types; existing type names are part of the output format, do not rename them.
+- User-facing document text (contract samples, Spanish keywords in the rules) is Spanish by nature; code, comments, docs and commits are English.

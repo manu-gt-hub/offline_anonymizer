@@ -27,14 +27,13 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import re
 import sys
 from collections import Counter
 from pathlib import Path
 
 import pymupdf
 from openpyxl import Workbook
-from openpyxl.packaging.custom import CustomPropertyList
-from openpyxl.worksheet.header_footer import HeaderFooter
 
 from offline_anonymizer.dictionary import Dictionary, add_options
 from offline_anonymizer.documents.formats import (
@@ -42,6 +41,7 @@ from offline_anonymizer.documents.formats import (
     PDF_EXT,
     TABLE_EXT,
     TEXT_EXT,
+    cells_only,
     is_ignored,
     load_table,
     output_name,
@@ -64,6 +64,9 @@ from offline_anonymizer.pii import (
     sensitive_columns,
 )
 
+# Properties written next to the text in a page: /Span <</ActualText (Laura)>> BDC
+MARKED_CONTENT = re.compile(
+    rb"(/[^\s<>()\[\]/]+)\s*<<(?:[^<>()]|<[0-9A-Fa-f\s]*>|\((?:[^()\\]|\\.)*\))*>>\s*BDC", re.DOTALL)
 # Neutral timestamp written to Excel properties instead of the real ones.
 NEUTRAL_DATE = dt.datetime(2000, 1, 1)
 
@@ -120,6 +123,18 @@ def _scrub_pdf(doc: pymupdf.Document, remove_images: bool):
     doc.set_metadata({})
     doc.del_xml_metadata()
     doc.set_toc([])  # bookmark titles may contain names
+    # The accessibility tree of a tagged PDF repeats the text, and programs keep notes of their own
+    for key in ("StructTreeRoot", "MarkInfo", "PieceInfo"):
+        doc.xref_set_key(doc.pdf_catalog(), key, "null")
+    for n, layer in enumerate(doc.get_ocgs(), start=1):
+        doc.xref_set_key(layer, "Name", f"(Layer {n})")
+    for page in doc:
+        doc.xref_set_key(page.xref, "PieceInfo", "null")
+    for xref in range(1, doc.xref_length()):
+        if doc.xref_is_stream(xref) and doc.xref_get_key(xref, "Subtype")[1] != "/Image":
+            stream = doc.xref_stream(xref)
+            if stream and b"BDC" in stream:
+                doc.update_stream(xref, MARKED_CONTENT.sub(rb"\1 BMC", stream))
 
 
 def anonymize_pdf(src: Path, dst: Path, rules: Rules) -> tuple[Counter, list[str]]:
@@ -161,22 +176,12 @@ def anonymize_pdf(src: Path, dst: Path, rules: Rules) -> tuple[Counter, list[str
 # ---------------------------------------------------------------------------
 # Excel / CSV
 # ---------------------------------------------------------------------------
-def _scrub_workbook(wb: Workbook):
-    """Remove workbook metadata, comments, hyperlinks, images and headers/footers."""
+def _scrub_properties(wb: Workbook):
     p = wb.properties
     for attr in ("creator", "lastModifiedBy", "title", "subject", "description", "keywords",
                  "category", "identifier", "contentStatus", "version", "revision", "language"):
         setattr(p, attr, None)
     p.created = p.modified = p.lastPrinted = NEUTRAL_DATE
-    wb.custom_doc_props = CustomPropertyList()
-    for ws in wb.worksheets:
-        for row in ws.iter_rows():
-            for cell in row:
-                cell.comment = None
-                cell.hyperlink = None
-        ws._hyperlinks = []
-        ws._images = []
-        ws.HeaderFooter = HeaderFooter()
 
 
 def _full_name(row, name_cols: list[int]) -> str | None:
@@ -197,7 +202,8 @@ def anonymize_workbook(wb: Workbook, rules: Rules) -> Counter:
         header_row, cols = layout[ws.title]
         name_cols = name_part_columns(ws, header_row, cols)
         for row in ws.iter_rows():
-            if header_row and row[0].row <= header_row:
+            if header_row and row[0].row <= header_row:  # a title or a header can have a name
+                seeds.extend(m for c in row if isinstance(c.value, str) for m in detect(c.value, rules))
                 continue
             full_name = _full_name(row, name_cols)
             if full_name:
@@ -218,7 +224,7 @@ def anonymize_workbook(wb: Workbook, rules: Rules) -> Counter:
             full_name = _full_name(row, name_cols) if header_row and row[0].row > header_row else None
             for cell in row:
                 v = cell.value
-                if v in (None, "") or (header_row and cell.row == header_row):
+                if v in (None, ""):
                     continue
                 if full_name and cell.column in name_cols:
                     # "Nombre" + "Apellidos" of the same row are one person:
@@ -251,7 +257,9 @@ def anonymize_workbook(wb: Workbook, rules: Rules) -> Counter:
 def anonymize_table(src: Path, dst: Path, rules: Rules) -> tuple[Counter, list[str]]:
     wb, info = load_table(src)
     summary = anonymize_workbook(wb, rules)
-    _scrub_workbook(wb)
+    if info["format"] == "xlsx":
+        wb = cells_only(wb)
+        _scrub_properties(wb)
     save_table(wb, dst, info)
     return summary, []
 

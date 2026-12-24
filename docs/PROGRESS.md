@@ -13,6 +13,11 @@ Entry format:
 
 ---
 
+## 2026-12-24 — Names left outside the cells of a workbook
+**Done:** charts, drop-down lists, filters, conditional formats, defined names and macros kept names that `anonymize` did not touch and `verify` did not see. Now the output is a new workbook with the cells only (`formats.cells_only`), always `.xlsx`, and `verify` reads the file itself and rejects anything it does not know. Headers are anonymized and verified too. The same in PDF: the accessibility tree of a tagged PDF, `ActualText`, `PieceInfo` and layer names are removed and verified. README: security flaws go to the private channel.
+**Verified:** ruff and the whole test suite on Python 3.12 (Raspberry Pi 4): 198 passed, 1 skipped. A workbook with an invented name in each of those places, through the real pipeline: nothing left in the file.
+**Next / open questions:** streaming and OpenAI's Responses API.
+
 ## 2026-12-24 — LLM prefilter, Presidio, GLiNER, dictionary
 **Done:** `Prefilter` (library) and `gateway` (local server) hide personal data before an LLM call and restore it in the answer. Detection now merges the rules, Presidio, the user's dictionary and, optionally, GLiNER, for LLMs and documents. The package moved to `src/offline_anonymizer/` with the command `offline-anonymizer` (instead of `python run.py`) and uv. Repository aligned with new-repo-template: security gate, governance-bot, runbooks, `architecture.yml`. Fixed: two people joined by "y" were taken for one name and part of the second stayed visible; detection took quadratic time in long texts.
 **Verified:** ruff and the whole test suite on Python 3.12 (Raspberry Pi 4), and a real gateway process with a fake local model.

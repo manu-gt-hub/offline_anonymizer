@@ -3,15 +3,17 @@
 Supported inputs:
     .pdf                PDF documents (handled with PyMuPDF in the scripts)
     .xlsx / .xlsm       Excel workbooks (openpyxl)
-    .xls                legacy Excel (read with xlrd, written back as .xlsx)
+    .xls                legacy Excel (read with xlrd)
     .csv                delimited text (delimiter and encoding auto-detected)
     .txt / .md          plain text
 
 Every tabular format is loaded into an in-memory openpyxl Workbook so the
-same anonymization and verification logic applies to all of them.
+same anonymization and verification logic applies to all of them. Every Excel file is
+written back as a new .xlsx with its cells only: see `cells_only`.
 """
 from __future__ import annotations
 
+import copy
 import csv
 import datetime as dt
 import io
@@ -19,6 +21,8 @@ from pathlib import Path
 
 import openpyxl
 from openpyxl import Workbook
+from openpyxl.cell.cell import MergedCell
+from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
 PDF_EXT = {".pdf"}
 WORKBOOK_EXT = {".xlsx", ".xlsm"}
@@ -37,9 +41,9 @@ def is_ignored(path: Path) -> bool:
 
 
 def output_name(name: str) -> str:
-    """Name of the anonymized file: legacy .xls is written as .xlsx."""
+    """Name of the anonymized file: every Excel format is written as .xlsx, without macros."""
     p = Path(name)
-    return p.stem + ".xlsx" if p.suffix.lower() in LEGACY_EXCEL_EXT else p.name
+    return p.stem + ".xlsx" if p.suffix.lower() in WORKBOOK_EXT | LEGACY_EXCEL_EXT else p.name
 
 
 def source_for(staged: Path, source_dir: Path) -> Path | None:
@@ -116,13 +120,61 @@ def load_table(path: Path) -> tuple[Workbook, dict]:
     in the right format (e.g. the CSV delimiter)."""
     ext = path.suffix.lower()
     if ext in WORKBOOK_EXT:
-        return openpyxl.load_workbook(path, keep_vba=ext == ".xlsm"), {"format": "xlsx"}
+        wb = openpyxl.load_workbook(path)
+        _plain_formulas(wb)
+        return wb, {"format": "xlsx"}
     if ext in LEGACY_EXCEL_EXT:
         return _load_xls(path), {"format": "xlsx"}
     if ext in CSV_EXT:
         wb, delimiter = _load_csv(path)
         return wb, {"format": "csv", "delimiter": delimiter}
     raise ValueError(f"Not a table: {path.name}")
+
+
+def _plain_formulas(wb: Workbook) -> None:
+    """Array formulas are objects: as text, they go through the same rules as any other cell."""
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for cell in row:
+                if isinstance(cell.value, ArrayFormula):
+                    cell.value = cell.value.text
+                elif isinstance(cell.value, DataTableFormula):
+                    cell.value = None
+
+
+def cells_only(wb: Workbook) -> Workbook:
+    """A new workbook with the cells, their format and the layout, and nothing else.
+
+    Charts, drop-down lists, filters, conditional formats, defined names, pivot tables, macros
+    and links to other files keep their own copy of the data. Copying only what is known to be
+    safe also leaves out what nobody has thought of."""
+    new = Workbook()
+    new.remove(new.active)
+    for ws in wb.worksheets:
+        out = new.create_sheet(ws.title)
+        out.sheet_state = ws.sheet_state
+        out.freeze_panes = ws.freeze_panes
+        for row in ws.iter_rows():
+            for cell in row:
+                if isinstance(cell, MergedCell) or (cell.value is None and not cell.has_style):
+                    continue
+                to = out.cell(cell.row, cell.column, cell.value)
+                if cell.has_style:
+                    to.font, to.fill = copy.copy(cell.font), copy.copy(cell.fill)
+                    to.border, to.alignment = copy.copy(cell.border), copy.copy(cell.alignment)
+                    # A format can have its own text: 0" h de Laura"
+                    to.number_format = "General" if '"' in cell.number_format else cell.number_format
+        for merged in ws.merged_cells.ranges:
+            out.merge_cells(merged.coord)
+        for key, column in ws.column_dimensions.items():
+            size = out.column_dimensions[key]
+            size.min, size.max = column.min, column.max
+            size.width, size.hidden = column.width, column.hidden
+        for key, line in ws.row_dimensions.items():
+            if line.height or line.hidden:
+                out.row_dimensions[key].height = line.height
+                out.row_dimensions[key].hidden = line.hidden
+    return new
 
 
 def save_table(wb: Workbook, path: Path, info: dict):

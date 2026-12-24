@@ -49,7 +49,7 @@ product:
   sells_online: false                      # consumer / e-commerce rules
   uses_cookies_or_trackers: false
   essential_or_important_entity: unknown   # NIS2
-  product_with_digital_elements_sold: false# Cyber Resilience Act
+  product_with_digital_elements_sold: false  # Cyber Resilience Act
 
 evaluation:
   include: ["src/**", "docs/**", "*.md"]

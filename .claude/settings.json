@@ -8,7 +8,10 @@
       "Bash(git commit -n:*)",
       "Read(./.env)",
       "Read(./.env.*)",
-      "Read(./secrets/**)"
+      "Read(./secrets/**)",
+      "Read(./dictionary.yaml)",
+      "Read(./data/input/**)",
+      "Read(./data/staging/**)"
     ],
     "ask": [
       "Bash(git push:*)",

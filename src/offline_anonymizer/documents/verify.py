@@ -47,6 +47,7 @@ from offline_anonymizer.documents.formats import (
 )
 from offline_anonymizer.pii import (
     LABEL_RE,
+    Labeler,
     Match,
     Rules,
     build_known,
@@ -241,6 +242,27 @@ def verify_file(path: Path, source: Path | None, rules: Rules) -> list[str]:
     return [f"unsupported file type: {ext} (supported: {', '.join(sorted(SUPPORTED_EXT))})"]
 
 
+def released_name(name: str, rules: Rules, folder: Path) -> str:
+    """File names have names too: "Contrato_Laura Martínez.pdf" -> "Contrato_PERSONA_1.pdf"."""
+    path = Path(name)
+    text = re.sub(r"[_.-]", " ", path.stem)
+    found = detect(text, rules)
+    if len(text.title()) == len(text):   # "contrato_laura_ruiz"
+        found += [m for m in detect(text.title(), rules) if m.kind == "PERSONA"
+                  and all(m.end <= f.start or m.start >= f.end for f in found)]
+        found.sort(key=lambda m: m.start)
+    if not found:
+        return name
+    labeler, stem = Labeler(), path.stem
+    for m in reversed(found):
+        stem = stem[:m.start] + labeler.label(m.kind, m.key).strip("[]") + stem[m.end:]
+    new, n = stem + path.suffix, 1
+    while (folder / new).exists():   # two contracts must not become the same file
+        n += 1
+        new = f"{stem} ({n}){path.suffix}"
+    return new
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-s", "--staging", type=Path, default=DATA_DIR / "staging")
@@ -250,6 +272,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--log", type=Path, default=LOG_PATH, help="where to write the error log")
     add_options(ap)
     args = ap.parse_args(argv)
+    if args.source.is_file():
+        args.source = args.source.parent
 
     rules = load_rules(dictionary=Dictionary.load(args.dictionary))
     files = sorted(f for f in args.staging.glob("*") if f.is_file() and not is_ignored(f)) \
@@ -270,10 +294,11 @@ def main(argv: list[str] | None = None) -> int:
             failures[path.name] = errors
             print(f"FAIL {path.name}: {len(errors)} problem(s), kept in staging")
         else:
-            shutil.copy2(path, args.output / path.name)
+            name = released_name(path.name, rules, args.output)
+            shutil.copy2(path, args.output / name)
             path.unlink()
             note = "" if source else " (original not found, cross-check skipped)"
-            print(f"OK   {path.name} -> {args.output.name}/{note}")
+            print(f"OK   {path.name} -> {args.output / name}{note}")
 
     if failures:
         stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")

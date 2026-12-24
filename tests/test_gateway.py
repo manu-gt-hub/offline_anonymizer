@@ -93,6 +93,12 @@ def test_hide_and_restore_do_not_call_anybody(prefilter):
     assert json.loads(call(prefilter, provider, "/hide", {}).text)["type"] == "error"
 
 
+def test_a_web_page_cannot_use_it(prefilter):
+    provider = Provider()
+    r = call(prefilter, provider, ANTHROPIC, {"messages": []}, origin="https://example.com")
+    assert r.status_code == 403 and provider.requests == []
+
+
 def test_unknown_provider_and_health(prefilter):
     assert call(prefilter, Provider(), "/other/v1/chat/completions", {}).status_code == 404
     assert call(prefilter, Provider(), "/health", None, "GET").json()["ok"]

@@ -14,12 +14,12 @@ reviewed: 2026-12-24            # YYYY-MM-DD: last time you confirmed this file 
 
 project:
   name: offline_anonymizer
-  client: unknown          # who commissions it ("own" if it is yours)
+  client: own              # who commissions it ("own" if it is yours)
   sector: generic          # generic | energy | health | finance | education | public-sector | ecommerce | other
   countries: [ES]         # where the users / data subjects are
 
 roles:
-  controller: unknown      # who decides why and how personal data is processed (usually the client)
+  controller: own          # who decides why and how personal data is processed (usually the client)
   processors: []          # none of ours. The user of the gateway picks an LLM provider, with their own key
 
 personal_data:
@@ -28,7 +28,7 @@ personal_data:
   categories: [identification, contact, location, financial, employees]          # contact, identification, location, financial, behavioural, employees, minors
   special_categories: [health]  # HR documents may mention sick leave; health, biometric, genetic, ethnic-origin, political, religious, sex-life, union, criminal
   data_subjects: [employees, customers]       # customers, employees, patients, minors, public
-  large_scale: unknown
+  large_scale: false
   profiling_or_automated_decisions: false
 
 hosting:
@@ -48,11 +48,11 @@ product:
   public_website_or_app: false
   sells_online: false                      # consumer / e-commerce rules
   uses_cookies_or_trackers: false
-  essential_or_important_entity: unknown   # NIS2
+  essential_or_important_entity: false   # NIS2
   product_with_digital_elements_sold: false  # Cyber Resilience Act
 
 evaluation:
   include: ["src/**", "docs/**", "*.md"]
   exclude: ["**/fixtures/**", "data/**"]
   send_to_llm: false      # true ONLY if the client contract allows sending code/docs to an LLM API
-  notes: "Open-source tool, not a service. Documents, dictionary and mappings stay on the computer of whoever uses it."
+  notes: "Open-source tool, not a service. Its author processes no data: whoever runs it on their documents is the controller of that data and needs their own lawful basis and privacy notice. Documents, dictionary and mappings stay on the computer of whoever uses it."

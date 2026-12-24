@@ -11,7 +11,7 @@ RUN uv sync --frozen --no-dev --extra gateway --extra names --no-editable --no-c
 
 RUN useradd --uid 10001 --no-create-home app
 USER 10001
-ENV PYTHONDONTWRITEBYTECODE=1 TLDEXTRACT_CACHE=/tmp/tldextract
+ENV PYTHONDONTWRITEBYTECODE=1
 EXPOSE 8090
 # 0.0.0.0 is inside the container: publish it on 127.0.0.1, as above
 CMD ["/app/.venv/bin/offline-anonymizer", "gateway", "--host", "0.0.0.0"]

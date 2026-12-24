@@ -2,6 +2,13 @@
 
 Rules for any AI agent (Claude Code, Cursor, Copilot, Codex…) working in this repository. Read it fully before acting.
 
+## What does the user want?
+
+- **To use the tool** (anonymize a PDF or other documents, put it before their LLM calls, use it as a library): follow [docs/use-with-an-ai-assistant.md](docs/use-with-an-ai-assistant.md) and stop reading here. The rest is for changing this repository.
+- **To change this repository:** continue.
+
+In both cases: **never open, print or send the user's documents.** You are probably a model in the cloud, and keeping that data away from one is the reason this tool exists.
+
 ## Before anything
 
 If [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) still contains `TODO`, the project is not set up yet. Tell the user and offer to fill it by asking them short questions. Do not build features until it is filled.
@@ -49,6 +56,7 @@ data/                     local documents (git-ignored)
 Dockerfile                the gateway in a container
 AGENTS.md                 rules for agents (this file); CLAUDE.md imports it
 docs/PROJECT_CONTEXT.md   what we build, stack, constraints, decisions
+docs/use-with-an-ai-assistant.md  guide to install and use the tool for somebody
 docs/PROGRESS.md          session log + current state (newest first)
 docs/runbooks/            operate, troubleshoot and recover by hand, without AI
 docs/architecture/        architecture as Markdown + Mermaid (source of truth); slides/ for decks

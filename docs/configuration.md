@@ -85,4 +85,4 @@ Columns whose header matches nothing are classified by content (see `excel_conte
 2. Add a positive and, if relevant, a negative case to `tests/test_detection.py`.
 3. Add an example to `documents/samples.py` so the end-to-end tests cover it.
 4. Document it in [detection-rules.md](detection-rules.md).
-5. Run `bash scripts/check.sh` and the full pipeline (`offline-anonymizer pipeline --generate`).
+5. Run `uv run bash scripts/check.sh` and the full pipeline (`offline-anonymizer pipeline --generate`).

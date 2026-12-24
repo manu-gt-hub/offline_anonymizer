@@ -2,6 +2,8 @@
 
 Only the pattern recognizers: they are deterministic and fast. Presidio's own name detection
 needs a spaCy language model; names come from rules.yaml, the dictionary and names.py instead.
+Its email recognizer is not used either: it downloads a list of domains the first time, and
+nothing here may use the network. Emails are in rules.yaml.
 """
 from __future__ import annotations
 
@@ -11,7 +13,6 @@ from functools import lru_cache
 
 MIN_SCORE = 0.4
 TYPES = {
-    "EMAIL_ADDRESS": "EMAIL",
     "PHONE_NUMBER": "TELEFONO",
     "ES_NIF": "DNI",
     "ES_NIE": "NIE",
@@ -29,7 +30,6 @@ def _recognizers():
     # Imported on first use: it takes a few seconds
     from presidio_analyzer.predefined_recognizers import (
         CreditCardRecognizer,
-        EmailRecognizer,
         EsNieRecognizer,
         EsNifRecognizer,
         IbanRecognizer,
@@ -37,8 +37,8 @@ def _recognizers():
         PhoneRecognizer,
     )
 
-    return [EmailRecognizer(), EsNifRecognizer(), EsNieRecognizer(), IbanRecognizer(),
-            CreditCardRecognizer(), IpRecognizer(), PhoneRecognizer(supported_regions=["ES"])]
+    return [EsNifRecognizer(), EsNieRecognizer(), IbanRecognizer(), CreditCardRecognizer(),
+            IpRecognizer(), PhoneRecognizer(supported_regions=["ES"])]
 
 
 def _documents(text: str) -> Iterator[tuple[int, int, str]]:

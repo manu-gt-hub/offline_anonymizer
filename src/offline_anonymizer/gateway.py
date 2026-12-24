@@ -24,6 +24,8 @@ from urllib.parse import urlsplit
 
 import httpx2 as httpx
 from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
@@ -57,6 +59,14 @@ def in_private_network(url: str) -> bool:
         return ipaddress.ip_address(host).is_private
     except ValueError:
         return bool(host) and ("." not in host or host.endswith((".local", ".lan", ".internal")))
+
+
+async def no_web_pages(request: Request, call_next) -> Response:
+    """A page open in the browser can reach this computer too. Browsers send `Origin` with every
+    POST of a page, and programs do not, so those are refused."""
+    if "origin" in request.headers:
+        return error(403, "permission_error", "requests from a web page are not allowed")
+    return await call_next(request)
 
 
 def create_app(prefilter: Prefilter, *, local_url: str | None = None,
@@ -137,7 +147,7 @@ def create_app(prefilter: Prefilter, *, local_url: str | None = None,
     async def health(_request: Request):
         return JSONResponse({"ok": True, "version": __version__, "providers": ["anthropic", *chat]})
 
-    return Starlette(routes=[
+    return Starlette(middleware=[Middleware(BaseHTTPMiddleware, dispatch=no_web_pages)], routes=[
         Route("/v1/messages", messages, methods=["POST"]),
         Route("/{provider}/v1/chat/completions", completions, methods=["POST"]),
         Route("/hide", hide, methods=["POST"]),

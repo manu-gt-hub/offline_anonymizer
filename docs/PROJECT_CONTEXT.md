@@ -44,6 +44,5 @@ Record significant technical decisions here (newest first).
 
 ## Open questions
 
-- Who is the client / data controller for this project? (`compliance.yml` → `project.client`, `roles.controller`)
 - Is OCR for scanned PDFs needed? It would require installing Tesseract locally (still offline).
 - Is `.docx` support needed?

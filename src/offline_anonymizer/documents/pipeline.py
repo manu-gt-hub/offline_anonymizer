@@ -66,7 +66,7 @@ def _log_problems(log: Path) -> dict[str, list[str]]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("-i", "--input", type=Path, default=DATA_DIR / "input")
+    ap.add_argument("-i", "--input", type=Path, default=DATA_DIR / "input", help="a folder or one file")
     ap.add_argument("-s", "--staging", type=Path, default=DATA_DIR / "staging")
     ap.add_argument("-o", "--output", type=Path, default=DATA_DIR / "anonymized")
     ap.add_argument("--log", type=Path, default=DATA_DIR / "errors.log")
@@ -98,8 +98,8 @@ def main(argv: list[str] | None = None) -> int:
                                                 *dictionary, *names])
     print(f"  ({secs:.1f}s)")
     anonymized = [ln.split(" -> ")[0] for ln in lines if " -> " in ln and "items redacted" in ln]
-    skipped = [ln.split()[1].rstrip(":") for ln in lines if ln.startswith("SKIPPED ")]
-    errored = [ln.split()[1].rstrip(":") for ln in lines if ln.startswith("ERROR ")]
+    skipped = [ln[8:].split(": ")[0] for ln in lines if ln.startswith("SKIPPED ")]
+    errored = [ln[8:].split(": ")[0] for ln in lines if ln.startswith("ERROR ")]
     warnings = [ln.strip() for ln in lines if ln.strip().startswith("WARNING:")]
     if not anonymized and not any(args.staging.glob("*")):
         print("\nResult: FAILED - nothing was anonymized, verification not run.")
@@ -113,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
                                                  "--source", str(args.input), "--log", str(args.log),
                                                  *dictionary])
     print(f"  ({v_secs:.1f}s)")
-    passed = [m.group(1) for ln in v_lines if (m := re.match(r"OK\s+(\S+)", ln))]
+    passed = [m.group(1) for ln in v_lines if (m := re.match(r"OK\s+.+? -> (.+)", ln))]
     failed = [m.group(1) for ln in v_lines if (m := re.match(r"FAIL\s+([^:]+):", ln))]
     problems = _log_problems(args.log) if failed else {}
 
@@ -138,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Warnings:              {len(warnings)} (see the anonymize step above)")
     print(f"Time:                  {time.perf_counter() - total_start:.1f}s")
 
-    ok = code == 0 and v_code == 0 and not failed and not errored
+    ok = code == 0 and v_code == 0 and not failed and not errored and not skipped
     if ok:
         print("\nResult: OK - every file is anonymized and verified. Review the output before sharing it.")
         return 0
@@ -146,6 +146,8 @@ def main(argv: list[str] | None = None) -> int:
     if failed:
         print(f"  - Fix the detection (rules.yaml or your dictionary) for what {args.log.name} reports,")
         print("    then run this script again. Never edit the files in data/staging/ by hand.")
+    if skipped:
+        print("  - Some files have a format that is not supported: convert them to PDF first.")
     if errored:
         print("  - Some files could not be read (corrupt, password-protected...): see above.")
     return 1

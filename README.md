@@ -7,6 +7,16 @@ Hides personal data on your own computer, in two places:
 
 It is made for Spanish data (DNI, NIE, CIF, social security, addresses, names, companies) and also finds international formats (IBAN, cards, phones, emails, IPs).
 
+## Ask your AI assistant to set it up
+
+Clone the repository, open it with your assistant (Claude Code, Cursor, Copilot...) and say, for example:
+
+> Read this repository and help me anonymize the PDF I left in C:\Documents\contract.pdf
+
+> Read this repository and put it before the LLM calls of my project
+
+[The guide it follows](docs/use-with-an-ai-assistant.md) tells it to ask you before installing anything, and never to open your documents.
+
 ## Use it before calling an LLM
 
 Requires Python 3.11+.
@@ -62,7 +72,7 @@ offline-anonymizer pipeline --generate    # try it with fictitious samples
 offline-anonymizer pipeline               # data/input/ -> data/staging/ -> data/anonymized/
 ```
 
-Put your files in `data/input/`, in the folder you run it from. Files with something left stay in `data/staging/`, with the reason in `data/errors.log` (values masked). Formats and checks: [docs/verification.md](docs/verification.md).
+Put your files in `data/input/`, in the folder you run it from, or point to a file or folder with `-i`. Names of people in the file name are replaced too. Files with something left stay in `data/staging/`, with the reason in `data/errors.log` (values masked). Formats and checks: [docs/verification.md](docs/verification.md).
 
 ## Your own words
 
@@ -90,9 +100,16 @@ GLiNER is a model that runs on your computer. Install the extra `[names]` and do
 
 Dates, places and job titles stay visible for the LLM, because it needs them to answer well; documents hide them too. Change it in `llm.keep`: [docs/configuration.md](docs/configuration.md).
 
-## Limitations
+## Disclaimer
 
-**It lowers the risk; it does not remove it.** A name in no list, without context, can be missed, and a text can identify somebody without naming them. What is sent is pseudonymised, so in the GDPR it is still personal data. Review documents before sharing them. Details: [docs/detection-rules.md](docs/detection-rules.md#limitations).
+- **It lowers the risk; it does not remove it.** It can miss data: a name in no list, or a text that identifies somebody without naming them. Always review the result before you share or send it. [Known limits](docs/detection-rules.md#limitations).
+- **"Anonymized" here is a technical word, not a legal one.** What reaches an LLM is pseudonymised, and in the GDPR that is still personal data. A document may be too, if somebody can be recognised from the rest of the text.
+- **You are responsible for the data you process:** that you may use it, that you inform people when the law requires it, and that you follow the terms of your LLM provider. This is not legal advice, and using it does not make you compliant with any law.
+- **No warranty.** It is provided "as is", under the [MIT licence](LICENSE), without support or liability for damages. Test it with fictitious data first, and keep your originals.
+- **Do not use it to hide evidence, or to process data you have no right to.**
+- It is a personal project, not affiliated with or endorsed by Microsoft, Anthropic, OpenAI, OpenRouter, Hugging Face or any other company named here. All the people and data in the examples are fictitious.
+
+To report a flaw, open an issue. **Never paste real data in it.**
 
 ## Licences
 

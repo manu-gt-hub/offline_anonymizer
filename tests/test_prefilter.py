@@ -26,6 +26,8 @@ def test_a_text_goes_out_clean_and_comes_back_whole(prefilter):
 
 
 @pytest.mark.parametrize("text, value", [
+    ("o'brien@example.com", "o'brien"),
+    ("escribe a 'ana@example.com'", "ana@example.com"),
     ("mi dni es 12345678 z", "12345678 z"),                      # lower case, control letter checked
     ("llama al 91 234 56 78", "91 234 56 78"),
     ("paga con 3782 822463 10005", "3782 822463 10005"),           # 15-digit card
@@ -65,6 +67,13 @@ def test_a_long_text_does_not_take_forever(prefilter):
     start = time.perf_counter()
     assert "Laura" not in prefilter.hide(text).data
     assert time.perf_counter() - start < 30   # the time grows with the length, not with its square
+
+
+@pytest.mark.parametrize("piece", ["1", "A", "a", "AB12", "a.", "1-", "aB3+/", "a'"])
+def test_a_long_text_without_spaces_does_not_block_it(prefilter, piece):
+    start = time.perf_counter()
+    prefilter.hide(piece * (40_000 // len(piece)))   # such as a file in base64
+    assert time.perf_counter() - start < 10
 
 
 def test_a_label_written_by_the_user_is_not_confused_with_ours(prefilter):

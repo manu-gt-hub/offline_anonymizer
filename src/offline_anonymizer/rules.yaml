@@ -204,7 +204,8 @@ patterns:
   - type: CLAVE
     regex: '-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)|\b(?:sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|hf_[A-Za-z0-9]{30,}|eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,})'
   # --- Online identifiers ---
-  - {type: EMAIL, regex: '[\w.+-]+@[\w-]+(?:\.[\w-]+)+'}
+  # The (?<!...) at the start of some patterns also keeps them fast in a long text without spaces
+  - {type: EMAIL, regex: '(?<![\w.+-])[\w.+-]+(?:[''&][\w.+-]+){0,3}@[\w-]+(?:\.[\w-]+)+'}
   - {type: URL, regex: '\b(?:https?://|www\.)[^\s,;()<>]+[^\s,;.()<>]'}
   - {type: USUARIO, regex: '(?<![\w.@])@[A-Za-z0-9_]{3,30}\b'}                  # social media handle
   - {type: IP, regex: '\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b'}
@@ -251,7 +252,7 @@ patterns:
   - {type: ESTADO_CIVIL, regex: '(?i:estado civil)\s*:?\s*(?P<v>[a-zá-ú]+(?:/[a-z])?)'}
   # --- Organisations (before job titles: "Consultora Atlántica S.A.U.") ---
   - type: EMPRESA        # name + legal form: "Iberia S.L.", "Tecnologías Avanzadas, S.L.U.", "Pérez SL"
-    regex: '(?P<v>{{ORG_NAME}},?\s+{{LEGAL_FORM}})'
+    regex: '(?<![\w&''-])(?P<v>{{ORG_NAME}},?\s+{{LEGAL_FORM}})'
   - type: EMPRESA        # after a context phrase: "la mercantil X", "razón social: X"
     regex: '(?:(?i:la mercantil|la sociedad|la entidad|la empresa|empresa cliente|empresa usuaria)\s+|(?i:raz[óo]n social|denominaci[óo]n social|empresa|cliente|proveedor)\s*:\s*)(?P<v>(?!(?:La|El|Los|Las)\b){{ORG_NAME}})'
   - type: EMPRESA        # organisation words: "Fundación Esperanza Viva", "Transportes Hermanos García"
@@ -293,7 +294,7 @@ patterns:
     regex: '(?<!\w)[{{UPPER}}]\.\s?(?:[{{UPPER}}]\.\s?)?(?:{{SURNAMES}})(?:\s+(?:{{SURNAMES}}))?(?!\w)'
   - {type: PERSONA, regex: '(?<!\w)(?:{{FIRST_NAMES}})(?!\w)'}                     # first name alone
   # --- Money ---
-  - {type: IMPORTE, regex: '(?P<v>\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*(?:euros|€|EUR)\b'}
+  - {type: IMPORTE, regex: '(?<!\d)(?P<v>\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*(?:euros|€|EUR)\b'}
 
 # -----------------------------------------------------------------------------
 # Excel/CSV: sensitive columns, detected by header keywords

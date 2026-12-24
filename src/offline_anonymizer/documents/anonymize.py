@@ -283,7 +283,7 @@ def anonymize_file(src: Path, dst: Path, rules: Rules) -> tuple[Counter, list[st
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("-i", "--input", type=Path, default=DATA_DIR / "input")
+    ap.add_argument("-i", "--input", type=Path, default=DATA_DIR / "input", help="a folder or one file")
     ap.add_argument("-o", "--output", type=Path, default=DATA_DIR / "staging")
     add_options(ap)
     ap.add_argument("--names", action="store_true",
@@ -293,8 +293,11 @@ def main(argv: list[str] | None = None) -> int:
     rules = load_rules(dictionary=Dictionary.load(args.dictionary))
     if args.names:
         rules.detectors.append(NameFinder().find)
-    files = sorted(f for f in args.input.iterdir() if f.is_file() and not is_ignored(f)) \
-        if args.input.is_dir() else []
+    if args.input.is_file():
+        files = [args.input]
+    else:
+        files = sorted(f for f in args.input.iterdir() if f.is_file() and not is_ignored(f)) \
+            if args.input.is_dir() else []
     if not files:
         print(f"No files found in {args.input}")
         return 1

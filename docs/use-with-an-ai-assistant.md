@@ -24,7 +24,7 @@ If it is not clear, ask. Ask only what you cannot find out: for documents, the p
 
 ### Check first
 
-- **Format:** `.pdf`, `.xlsx`, `.xlsm`, `.xls`, `.csv`, `.txt`, `.md`. For Word or others, ask the person to export it to PDF.
+- **Format:** `.pdf`, `.xlsx`, `.xlsm`, `.xls`, `.csv`, `.txt`, `.md`. Every Excel file comes out as `.xlsx` with its cells only: tell the person that charts, macros, filters and drop-down lists are removed. For Word or others, ask the person to export it to PDF.
 - **Scanned PDF:** there is no OCR, so the text in an image cannot be read. The tool warns and removes the image.
 - **Language:** the rules are for Spanish documents. In other languages it finds emails, phones, cards and IBANs, and few names. Say it before you start.
 

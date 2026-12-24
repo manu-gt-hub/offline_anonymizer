@@ -109,7 +109,7 @@ Dates, places and job titles stay visible for the LLM, because it needs them to 
 - **Do not use it to hide evidence, or to process data you have no right to.**
 - It is a personal project, not affiliated with or endorsed by Microsoft, Anthropic, OpenAI, OpenRouter, Hugging Face or any other company named here. All the people and data in the examples are fictitious.
 
-To report a flaw, open an issue. **Never paste real data in it.**
+To report a security flaw, or a case where personal data gets through, use the [private channel](https://github.com/manu-gt-hub/offline_anonymizer/security/advisories/new), not an issue. For anything else, open an issue. **Never paste real data in either.**
 
 ## Licences
 

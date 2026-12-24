@@ -44,7 +44,8 @@ The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different l
 1. **By header**: columns whose header contains a keyword from `excel_columns` are fully replaced.
 2. **By content**: columns with unknown headers are fully replaced if at least 60 % of their values are each a single sensitive item of the same type (e.g. a column `Identificador` full of DNIs).
 3. **Name columns**: `Nombre` + `Apellidos` in the same row are one person.
-4. **Everything else**: text cells go through the free-text rules; numbers that match an identifier (a phone stored as a number) are replaced; date cells become `[FECHA_N]`; sheet names are anonymized too.
+4. **Everything else**: text cells go through the free-text rules; numbers that match an identifier (a phone stored as a number) are replaced; date cells become `[FECHA_N]`; sheet names and headers are anonymized too.
+5. **Only cells come out**: the result is a new `.xlsx` with the cells, their format and the layout. Charts, macros, pivot tables, drop-down lists, filters, conditional formats, defined names, comments and images are left out, because each keeps its own copy of the data.
 
 ## Limitations
 

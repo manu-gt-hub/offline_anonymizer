@@ -148,3 +148,130 @@ def test_one_file_with_spaces_in_its_path(samples, tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert [p.name for p in (tmp_path / "data" / "anonymized").iterdir()] == ["Contrato PERSONA_1.pdf"]
     assert source.read_bytes() == before
+
+
+NAME = "Laura Martínez Gómez"
+
+
+def _chart(wb, ws):
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.chart.data_source import AxDataSource, StrData, StrRef, StrVal
+    chart = BarChart()
+    chart.add_data(Reference(ws, min_col=2, min_row=1, max_row=3), titles_from_data=True)
+    cache = StrData(ptCount=1, pt=[StrVal(idx=0, v=NAME)])
+    chart.series[0].cat = AxDataSource(strRef=StrRef(f="Turnos!$A$2", strCache=cache))
+    ws.add_chart(chart, "D2")
+
+
+def _drop_down(wb, ws):
+    from openpyxl.worksheet.datavalidation import DataValidation
+    ws.add_data_validation(DataValidation(type="list", formula1=f'"{NAME}"', sqref="C2"))
+
+
+def _defined_name(wb, ws):
+    from openpyxl.workbook.defined_name import DefinedName
+    wb.defined_names["jefa"] = DefinedName("jefa", attr_text=f'"{NAME}"')
+
+
+def _filter(wb, ws):
+    ws.auto_filter.ref = "A1:B3"
+    ws.auto_filter.add_filter_column(0, [NAME])
+
+
+def _conditional_format(wb, ws):
+    from openpyxl.formatting.rule import CellIsRule
+    ws.conditional_formatting.add("A2:A9", CellIsRule(operator="equal", formula=[f'"{NAME}"']))
+
+
+def _number_format(wb, ws):
+    ws["B2"].number_format = f'0" h de {NAME}"'
+
+
+def _array_formula(wb, ws):
+    from openpyxl.worksheet.formula import ArrayFormula
+    ws["C2"] = ArrayFormula("C2:C3", f'=IF(A2:A3="{NAME}",1,0)')
+
+
+def _header(wb, ws):
+    ws["C1"] = NAME
+
+
+def _comment(wb, ws):
+    from openpyxl.comments import Comment
+    ws["B2"].comment = Comment(NAME, NAME)
+
+
+@pytest.mark.parametrize("hide_in", [_chart, _drop_down, _defined_name, _filter, _conditional_format,
+                                     _number_format, _array_formula, _header, _comment])
+def test_no_name_is_left_anywhere_in_a_workbook(tmp_path, hide_in):
+    import zipfile
+
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Turnos"
+    for row in (["Empleado", "Horas"], [NAME, 5], ["Carlos Fernández López", 7]):
+        ws.append(row)
+    hide_in(wb, ws)
+    src, dst = tmp_path / "a.xlsx", tmp_path / "b.xlsx"
+    wb.save(src)
+    assert verify.verify_file(src, None, RULES)
+    # Without the names in the cells, what hides elsewhere must be seen on its own
+    ws["A2"], ws["A3"] = "[PERSONA_1]", "[PERSONA_2]"
+    only_hidden = tmp_path / "c.xlsx"
+    wb.save(only_hidden)
+    assert verify.verify_file(only_hidden, None, RULES)
+
+    anonymize.anonymize_file(src, dst, RULES)
+    assert verify.verify_file(dst, src, RULES) == []
+    with zipfile.ZipFile(dst) as package:
+        assert not [n for n in package.namelist() if "Laura" in package.read(n).decode("utf-8", "replace")]
+
+
+def test_layout_is_kept_and_macros_are_not(tmp_path):
+    import openpyxl
+    from openpyxl.styles import Font
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Empleado", "Horas"])
+    ws.append([NAME, 5.5])
+    ws["B2"].font, ws["B2"].number_format = Font(bold=True), "0.00"
+    ws.column_dimensions["A"].width = 40
+    ws.freeze_panes = "A2"
+    ws.merge_cells("A4:B4")
+    src = tmp_path / "a.xlsx"
+    wb.save(src)
+    dst = tmp_path / output_name("a.xlsm")
+    assert dst.suffix == ".xlsx"
+    anonymize.anonymize_file(src, dst, RULES)
+    out = openpyxl.load_workbook(dst).active
+    assert out["B2"].value == 5.5 and out["B2"].font.bold and out["B2"].number_format == "0.00"
+    assert out.column_dimensions["A"].width == 40 and out.freeze_panes == "A2"
+    assert [r.coord for r in out.merged_cells.ranges] == ["A4:B4"]
+
+
+def test_no_name_is_left_in_the_hidden_text_of_a_pdf(tmp_path):
+    import pymupdf
+    src, dst = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((50, 80), "Turno de tarde")
+        text = page.get_contents()[0]
+        doc.update_stream(text, b"/Span <</Lang (es)/ActualText (Laura \\(jefa\\))>> BDC\n"
+                          + doc.xref_stream(text) + b"\nEMC")
+        element, root = doc.get_new_xref(), doc.get_new_xref()
+        doc.update_object(element, "<</Type/StructElem/S/P/Alt(Laura)/ActualText(Laura)>>")
+        doc.update_object(root, f"<</Type/StructTreeRoot/K {element} 0 R>>")
+        doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
+        doc.xref_set_key(page.xref, "PieceInfo", "<</App<</Private(Laura)>>>>")
+        doc.add_ocg("Laura")
+        doc.save(src)
+    assert len([e for e in verify.verify_file(src, None, RULES) if "hidden" in e or "layer" in e]) == 2
+
+    anonymize.anonymize_file(src, dst, RULES)
+    assert verify.verify_file(dst, src, RULES) == []
+    with pymupdf.open(dst) as doc:
+        assert "de tarde" in doc[0].get_text()
+        for xref in range(1, doc.xref_length()):
+            assert "Laura" not in doc.xref_object(xref)
+            assert b"Laura" not in (doc.xref_stream(xref) or b"")

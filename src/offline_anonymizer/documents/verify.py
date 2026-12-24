@@ -27,6 +27,7 @@ import datetime as dt
 import re
 import shutil
 import sys
+import zipfile
 from pathlib import Path
 
 import pymupdf
@@ -62,6 +63,18 @@ from offline_anonymizer.pii import (
 )
 
 LOG_PATH = DATA_DIR / "errors.log"
+# All that an anonymized .xlsx may have inside. Anything else (charts, macros, pivot tables,
+# comments, drop-down lists, filters...) can keep a copy of the data out of the cells.
+XLSX_PARTS = re.compile(
+    r"\[Content_Types\]\.xml|_rels/\.rels|docProps/(app|core)\.xml|xl/_rels/workbook\.xml\.rels"
+    r"|xl/(workbook|styles|sharedStrings|theme/theme1|worksheets/sheet\d+)\.xml")
+XLSX_TAGS = {
+    "xl/worksheets/": set("""worksheet sheetPr outlinePr pageSetUpPr dimension sheetViews sheetView pane
+        selection sheetFormatPr cols col sheetData row c v f is t
+        mergeCells mergeCell pageMargins""".split()),
+    "xl/workbook.xml": set("""workbook workbookPr workbookProtection bookViews workbookView sheets sheet
+        definedNames calcPr""".split()),
+}
 
 
 def _squash(text: str) -> str:
@@ -85,6 +98,19 @@ def _text_values(texts: list[str], rules: Rules, seeds: list[Match] | None = Non
 # ---------------------------------------------------------------------------
 # PDF
 # ---------------------------------------------------------------------------
+def _hidden_pdf_text(doc: pymupdf.Document) -> list[str]:
+    """Copies of the text that no page shows: the accessibility tree and notes of programs."""
+    found = set()
+    keys = re.compile(r"/(StructTreeRoot|StructElem|ActualText|PieceInfo)\b(?!\s+null)")
+    for xref in range(1, doc.xref_length()):
+        found |= set(keys.findall(doc.xref_object(xref)))
+        if doc.xref_is_stream(xref) and doc.xref_get_key(xref, "Subtype")[1] != "/Image":
+            found |= {"ActualText"} if b"/ActualText" in (doc.xref_stream(xref) or b"") else set()
+    layers = [v["name"] for v in doc.get_ocgs().values() if not re.fullmatch(r"Layer \d+", v["name"])]
+    return ([f"hidden text present: {sorted(found)}"] if found else []) + \
+           (["layer names present"] if layers else [])
+
+
 def verify_pdf(path: Path, source: Path | None, rules: Rules) -> list[str]:
     errors: list[str] = []
     with pymupdf.open(path) as doc:
@@ -114,6 +140,7 @@ def verify_pdf(path: Path, source: Path | None, rules: Rules) -> list[str]:
             errors.append(f"{doc.embfile_count()} embedded file(s) present")
         if doc.get_toc():
             errors.append("bookmarks/outline present")
+        errors += _hidden_pdf_text(doc)
 
     if source:
         with pymupdf.open(source) as src_doc:
@@ -135,6 +162,7 @@ def _table_original_values(src: Path, rules: Rules) -> set[str]:
         name_cols = name_part_columns(ws, header_row, cols)
         for row in ws.iter_rows():
             if header_row and row[0].row <= header_row:
+                texts.extend(c.value for c in row if isinstance(c.value, str))
                 continue
             parts = [str(c.value).strip() for c in row if c.column in name_cols and c.value not in (None, "")]
             if parts:
@@ -149,6 +177,29 @@ def _table_original_values(src: Path, rules: Rules) -> set[str]:
                 elif isinstance(v, str):
                     texts.append(v)
     return _text_values(texts, rules, seeds)
+
+
+def _verify_package(path: Path, rules: Rules) -> list[str]:
+    """What is inside the .xlsx besides the cells. It is read as it is, not through openpyxl,
+    which ignores what it does not know."""
+    errors = []
+    with zipfile.ZipFile(path) as package:
+        for name in package.namelist():
+            if not XLSX_PARTS.fullmatch(name):
+                errors.append(f"unexpected content in the workbook: {'/'.join(name.split('/')[:2])}")
+                continue
+            xml = package.read(name).decode("utf-8", "replace")
+            allowed = next((tags for part, tags in XLSX_TAGS.items() if name.startswith(part)), None)
+            if allowed:
+                found = set(re.findall(r"<(?:\w+:)?(\w+)", xml)) - allowed
+                if found:
+                    errors.append(f"{name}: not only cells: {sorted(found)}")
+            if "<definedName " in xml:
+                errors.append(f"{name}: defined names present")
+            for code in re.findall(r'formatCode="([^"]*)"', xml):
+                if "&quot;" in code or detect(code, rules):
+                    errors.append(f"{name}: text inside a number format")
+    return errors
 
 
 def _verify_workbook(wb: Workbook, rules: Rules, check_metadata: bool) -> tuple[list[str], list[str]]:
@@ -170,14 +221,13 @@ def _verify_workbook(wb: Workbook, rules: Rules, check_metadata: bool) -> tuple[
                 if v in (None, ""):
                     continue
                 all_text.append(str(v))
-                is_header = header_row is not None and cell.row == header_row
                 if header_row and cell.row > header_row and cell.column in cols:
                     if not (isinstance(v, str) and LABEL_RE.match(v)):
                         errors.append(f"{where}: sensitive column ({cols[cell.column]}) not anonymized: "
                                       f"'{mask(v)}'")
-                elif isinstance(v, (dt.datetime, dt.date)) and "FECHA" in rules.types and not is_header:
+                elif isinstance(v, (dt.datetime, dt.date)) and "FECHA" in rules.types:
                     errors.append(f"{where}: date value present")
-                elif isinstance(v, (str, int, float)) and not isinstance(v, bool) and not is_header:
+                elif isinstance(v, (str, int, float)) and not isinstance(v, bool):
                     for m in detect(str(v), rules):
                         errors.append(f"{where}: {m.kind} detected: '{mask(m.value)}'")
 
@@ -210,6 +260,8 @@ def _verify_workbook(wb: Workbook, rules: Rules, check_metadata: bool) -> tuple[
 def verify_table(path: Path, source: Path | None, rules: Rules) -> list[str]:
     wb, _ = load_table(path)
     errors, all_text = _verify_workbook(wb, rules, check_metadata=path.suffix.lower() in WORKBOOK_EXT)
+    if path.suffix.lower() in WORKBOOK_EXT:
+        errors += _verify_package(path, rules)
     if source:
         for v in _leftovers(_table_original_values(source, rules), "\n".join(all_text), rules):
             errors.append(f"original value still present: '{mask(v)}'")

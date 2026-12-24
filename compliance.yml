@@ -1,44 +1,46 @@
 # Compliance profile of this project.
 #
 # This file describes FACTS about the project, not the law. The legal rules live in
-# manu-gt-hub/compliance-hub and are updated there; this project is re-evaluated
-# automatically when they change. Edit this file only when the PROJECT changes
-# (new kind of data, AI feature, payments, hosting region, client...), in the same PR.
+# manu-gt-hub/governance-bot (module compliance) and are updated there; this project picks
+# them up on its next run (every PR, weekly, or on demand) once the bot's v1 tag is moved.
+# Edit this file only when the PROJECT changes (new kind of data, AI feature, payments,
+# hosting region, client...), in the same PR.
 #
 # Use true | false | unknown for yes/no fields. "unknown" is honest and gets flagged
 # in the report; a wrong "false" silently hides obligations.
 
 schema_version: 1
-reviewed: 2026-11-12      # YYYY-MM-DD: last time you confirmed this file matches reality
+reviewed: 2026-12-24            # YYYY-MM-DD: last time you confirmed this file matches reality
 
 project:
   name: offline_anonymizer
-  client: unknown         # who commissions it ("own" if it is yours) - to confirm
-  sector: generic         # generic | energy | health | finance | education | public-sector | ecommerce | other
+  client: own              # who commissions it ("own" if it is yours)
+  sector: generic          # generic | energy | health | finance | education | public-sector | ecommerce | other
   countries: [ES]         # where the users / data subjects are
 
 roles:
-  controller: unknown     # the organisation that owns the documents being anonymized - to confirm
-  processors: []          # none: the tool runs locally, no third party receives data
+  controller: own          # who decides why and how personal data is processed (usually the client)
+  processors: []          # none of ours. The user of the gateway picks an LLM provider, with their own key
 
 personal_data:
-  processed: true         # reads documents with employees' personal data in order to remove it
-  categories: [identification, contact, location, financial, employees]
-  special_categories: [health]  # HR documents may mention sick leave; the tool does not target it, it may pass through
-  data_subjects: [employees]
-  large_scale: unknown
+  processed: true         # reads it in order to remove it
+  household_use: false    # true ONLY if one person uses it for private life at home, never for work, clients or the public
+  categories: [identification, contact, location, financial, employees]          # contact, identification, location, financial, behavioural, employees, minors
+  special_categories: [health]  # HR documents may mention sick leave; health, biometric, genetic, ethnic-origin, political, religious, sex-life, union, criminal
+  data_subjects: [employees, customers]       # customers, employees, patients, minors, public
+  large_scale: false
   profiling_or_automated_decisions: false
 
 hosting:
-  regions: [local]        # runs on the user's machine; no hosting
+  regions: [local]        # it runs on the computer of whoever uses it
   providers: []
-  transfers_outside_eea: false
+  transfers_outside_eea: true   # pseudonymised requests, if the user of the gateway picks a provider outside the EEA
 
 ai:
-  used: false             # deterministic rules (regex + word lists); no LLM or ML model
-  role: none              # provider (you build/ship the AI system) | deployer (you use it) | none
-  purposes: []
-  models: []
+  used: true              # GLiNER, optional and local, finds names; the gateway passes requests on to an LLM
+  role: deployer            # provider (you build/ship the AI system) | deployer (you use it) | none
+  purposes: [personal-data-detection]            # e.g. chatbot, scoring, recommendation, emotion-recognition, biometric-id
+  models: [local/gliner_multi_pii-v1]              # vendor/model
   interacts_with_people: false
   generates_content: false
 
@@ -46,11 +48,11 @@ product:
   public_website_or_app: false
   sells_online: false                      # consumer / e-commerce rules
   uses_cookies_or_trackers: false
-  essential_or_important_entity: unknown   # NIS2
-  product_with_digital_elements_sold: false # Cyber Resilience Act
+  essential_or_important_entity: false   # NIS2
+  product_with_digital_elements_sold: false  # Cyber Resilience Act
 
 evaluation:
-  include: ["*.py", "*.yaml", "docs/**", "*.md"]
-  exclude: ["**/fixtures/**", "input/**", "staging/**", "anonymized/**"]
+  include: ["src/**", "docs/**", "*.md"]
+  exclude: ["**/fixtures/**", "data/**"]
   send_to_llm: false      # true ONLY if the client contract allows sending code/docs to an LLM API
-  notes: "Local CLI. Documents stay in git-ignored local folders and are never committed (pre-commit hook)."
+  notes: "Open-source tool, not a service. Its author processes no data: whoever runs it on their documents is the controller of that data and needs their own lawful basis and privacy notice. Documents, dictionary and mappings stay on the computer of whoever uses it."

@@ -1,0 +1,5 @@
+# Accepted vulnerabilities, with a reason and an expiry date: see docs/security-rules.md
+[[vulnerability]]
+id = "GHSA-rr9w-vmjp-9cg9"
+reason = "Pillow comes with ReportLab, only to generate the fictitious samples. The flaw is in ImageMath, which nothing here uses, and there is no fixed version yet."
+expires = 2027-03-31

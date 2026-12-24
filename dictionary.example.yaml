@@ -1,0 +1,12 @@
+# Your own words. Copy this file to dictionary.yaml (git-ignored), edit it, and use it with
+# `--dictionary dictionary.yaml` or the environment variable ANONYMIZER_DICTIONARY.
+
+# Always hidden. The words of one entry are the same thing: they share a label, and an LLM
+# answer gets the first one back. Any type name is valid (letters and _).
+hide:
+  - {type: EMPRESA, words: [Acme, Acme Norte]}
+  - {type: PROYECTO, words: [Fénix]}
+  - {type: PERSONA, words: [Paquito]}
+
+# Never hidden, for false positives.
+ignore: [Mercedes]

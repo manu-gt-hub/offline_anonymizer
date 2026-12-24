@@ -1,9 +1,10 @@
 # =============================================================================
-# Sensitive fields configuration - shared by anonymize.py and verify.py
+# Detection rules - shared by the documents pipeline and the LLM prefilter
 # =============================================================================
 # Everything that is considered personal/sensitive data is defined here, for
 # PDFs and text files (free text) and for Excel/CSV files (free text + whole
-# columns). Detection is purely rule-based: no LLM, no ML model, no network.
+# columns). Presidio's recognizers (presidio.py) and the user's dictionary
+# (dictionary.py) are added to these rules in the code.
 #
 # Regexes are Python `re` syntax. Use single-quoted YAML strings so
 # backslashes are literal (a literal single quote is written as '').
@@ -15,6 +16,11 @@
 # Types listed here are NOT anonymized (and not checked by verify.py),
 # e.g. [FECHA, IMPORTE] to keep dates and money amounts visible.
 disabled_types: []
+
+# The LLM prefilter leaves these visible: they rarely identify anybody on their
+# own and a model needs them to answer well. Empty the list to hide everything.
+llm:
+  keep: [FECHA, LUGAR, CARGO]
 
 # Types whose value, once detected, is searched literally across the whole
 # file (a name found after "D." is also hidden in the signature line).
@@ -54,7 +60,8 @@ definitions:
   NOT_A_NAME: '(?!{{FORM_LABELS}})(?!(?:Fdo|Don|Doña|Dña|Sr|Sra|Srta|Por|Con|En|El|La|Los|Las|Del|Y|Calle|Avenida|Plaza|Paseo|Hospital|Colegio|Banco|Universidad|San|Santa|Santo|Real|Ley|Mayor)\b)'
   NAME_WORD: '{{NOT_A_NAME}}[{{UPPER}}][{{LOWER}}]+'
   NAME_WORD_UPPER: '(?!(?:FDO|DON|DOÑA|POR|CON|EN|EL|LA|LOS|LAS|DEL|Y|DE)\b)[{{UPPER}}]{2,}'
-  NAME_LINK: '(?:(?:de|del|de la|de los|y)\s+)'
+  # "y" joins two surnames (Ortega y Gasset), but not two people (Laura Gómez y Pedro Ruiz)
+  NAME_LINK: '(?:(?:de|del|de la|de los)\s+|y\s+(?!(?:{{FIRST_NAMES}})(?!\w)))'
   PLACE: '[{{UPPER}}][{{LOWER}}]+(?:[\s-]+(?:(?:de|del|de la|de los|de las|la|el)\s+)?[{{UPPER}}][{{LOWER}}]+){0,3}'
   MONTHS: '(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)'
   # Job title head words (regex alternatives, joined with "|"). Written
@@ -86,7 +93,13 @@ definitions:
   # Words that may follow a job title: "de primera", "de 2ª", "de almacén"...
   JOB_QUALIFIER: '(?:de\s+|del\s+|de la\s+|en\s+)?(?!{{FORM_LABELS}})(?:\d{1,2}\s?[ºªa]\b|[{{LOWER}}{{UPPER}}][\w{{LOWER}}]*)'
   # Phrases introducing a professional category.
-  JOB_CONTEXT: '(?i:en calidad de|categoría(?:\s+profesional)?(?:\s+de|\s*:)|(?:puesto|cargo)(?:\s+de\s+trabajo)?(?:\s+de|\s*:)|profesión\s*:|ocupación\s*:|oficio\s*:|como|funciones\s+de)'
+  # Explicit phrases ("categoría profesional de", "puesto:"). "de" must be a
+  # whole word ("a cargo del empleado" is not a title) and "a cargo de" is
+  # excluded ("corren a cargo de la empresa").
+  JOB_CONTEXT_EXPLICIT: '(?i:en calidad de|categoría(?:\s+profesional)?(?:\s+de|\s*:)|(?<![Aa]\s)(?:puesto|cargo)(?:\s+de\s+trabajo)?(?:\s+de|\s*:)|profesión\s*:|ocupación\s*:|oficio\s*:)(?![\w{{LOWER}}])'
+  JOB_CONTEXT: '(?:{{JOB_CONTEXT_EXPLICIT}}|(?i:como|funciones\s+de)(?![\w{{LOWER}}]))'
+  # Words that never start a job title ("puesto de trabajo", "puesto de la...").
+  JOB_STOP: '(?!(?i:trabajo|la|el|lo|los|las|un|una|unos|unas|su|sus|dicho|dicha|este|esta|ese|esa|mismo|misma|nuestro|nuestra|cada|otro|otra)(?![\w{{LOWER}}]))'
   # Where a free-text category ends.
   JOB_END: '(?=\s*[,.;:()\n]|\s*$|\s+{{FORM_LABELS}}|\s+(?i:y|e|dentro|con|en|desde|a partir|para|del grupo|grupo|nivel)\b)'
   # Company legal forms: S.L., SL, S.L.U., S.L.L., S.L.N.E., S.A., SA, S.A.U.,
@@ -187,8 +200,12 @@ gazetteers:
 # anonymized; the rest is context. Order matters: when two matches overlap,
 # the pattern listed first wins, so specific identifiers go before generic ones.
 patterns:
+  # --- Credentials (people paste them into prompts) ---
+  - type: CLAVE
+    regex: '-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)|\b(?:sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|hf_[A-Za-z0-9]{30,}|eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,})'
   # --- Online identifiers ---
-  - {type: EMAIL, regex: '[\w.+-]+@[\w-]+(?:\.[\w-]+)+'}
+  # The (?<!...) at the start of some patterns also keeps them fast in a long text without spaces
+  - {type: EMAIL, regex: '(?<![\w.+-])[\w.+-]+(?:[''&][\w.+-]+){0,3}@[\w-]+(?:\.[\w-]+)+'}
   - {type: URL, regex: '\b(?:https?://|www\.)[^\s,;()<>]+[^\s,;.()<>]'}
   - {type: USUARIO, regex: '(?<![\w.@])@[A-Za-z0-9_]{3,30}\b'}                  # social media handle
   - {type: IP, regex: '\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b'}
@@ -235,7 +252,7 @@ patterns:
   - {type: ESTADO_CIVIL, regex: '(?i:estado civil)\s*:?\s*(?P<v>[a-zá-ú]+(?:/[a-z])?)'}
   # --- Organisations (before job titles: "Consultora Atlántica S.A.U.") ---
   - type: EMPRESA        # name + legal form: "Iberia S.L.", "Tecnologías Avanzadas, S.L.U.", "Pérez SL"
-    regex: '(?P<v>{{ORG_NAME}},?\s+{{LEGAL_FORM}})'
+    regex: '(?<![\w&''-])(?P<v>{{ORG_NAME}},?\s+{{LEGAL_FORM}})'
   - type: EMPRESA        # after a context phrase: "la mercantil X", "razón social: X"
     regex: '(?:(?i:la mercantil|la sociedad|la entidad|la empresa|empresa cliente|empresa usuaria)\s+|(?i:raz[óo]n social|denominaci[óo]n social|empresa|cliente|proveedor)\s*:\s*)(?P<v>(?!(?:La|El|Los|Las)\b){{ORG_NAME}})'
   - type: EMPRESA        # organisation words: "Fundación Esperanza Viva", "Transportes Hermanos García"
@@ -251,7 +268,7 @@ patterns:
   - type: CARGO          # known title alone after a context phrase (no clear end)
     regex: '{{JOB_CONTEXT}}\s*(?P<v>(?i:{{JOB_TITLE}}))'
   - type: CARGO          # any category after an explicit phrase: "categoría profesional: Peón especialista"
-    regex: '(?i:en calidad de|categoría(?:\s+profesional)?(?:\s+de|\s*:)|(?:puesto|cargo)(?:\s+de\s+trabajo)?(?:\s+de|\s*:)|profesión\s*:|ocupación\s*:|oficio\s*:)\s*(?P<v>[{{LOWER}}{{UPPER}}]+(?:\s+{{JOB_QUALIFIER}}){0,3}?){{JOB_END}}'
+    regex: '{{JOB_CONTEXT_EXPLICIT}}\s*(?P<v>{{JOB_STOP}}[{{LOWER}}{{UPPER}}]+(?:\s+{{JOB_QUALIFIER}}){0,3}?){{JOB_END}}'
   - type: CARGO          # lower-case title after an article: "bajo la supervisión de la jefa de sala"
     regex: '(?<![\w{{LOWER}}])(?i:el|la|los|las|un|una|su|sus|del|al|nuestr[oa])\s+(?P<v>(?:{{JOB_TITLES_STRICT}})(?![\w{{LOWER}}])(?:\s+(?:de|del|de la|de los)\s+[{{LOWER}}]+(?![\w{{LOWER}}])){0,2})'
   # --- Addresses and places ---
@@ -277,7 +294,7 @@ patterns:
     regex: '(?<!\w)[{{UPPER}}]\.\s?(?:[{{UPPER}}]\.\s?)?(?:{{SURNAMES}})(?:\s+(?:{{SURNAMES}}))?(?!\w)'
   - {type: PERSONA, regex: '(?<!\w)(?:{{FIRST_NAMES}})(?!\w)'}                     # first name alone
   # --- Money ---
-  - {type: IMPORTE, regex: '(?P<v>\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*(?:euros|€|EUR)\b'}
+  - {type: IMPORTE, regex: '(?<!\d)(?P<v>\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*(?:euros|€|EUR)\b'}
 
 # -----------------------------------------------------------------------------
 # Excel/CSV: sensitive columns, detected by header keywords

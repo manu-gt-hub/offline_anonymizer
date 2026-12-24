@@ -1,12 +1,13 @@
 # Configuration reference
 
-All detection rules live in [`sensitive_fields.yaml`](../sensitive_fields.yaml). `anonymize.py` and `verify.py` load the same file through `pii.load_rules()`, so whatever is anonymized is also what is verified.
+All detection rules live in [`rules.yaml`](../src/offline_documents/rules.yaml). `documents/anonymize.py` and `documents/verify.py` load the same file through `pii.load_rules()`, so whatever is anonymized is also what is verified.
 
 ## Top-level options
 
 | Key | Default | Meaning |
 |---|---|---|
 | `disabled_types` | `[]` | Types that are neither anonymized nor checked, e.g. `[FECHA, IMPORTE]` to keep dates and amounts. |
+| `llm.keep` | `[FECHA, LUGAR, CARGO]` | Types the LLM prefilter leaves visible. Documents ignore it. `[]` hides everything. |
 | `propagate` | `[PERSONA, EMPRESA, DOMICILIO, LUGAR, CARGO]` | Once one of these values is found, it is searched literally in the whole file (a name found after "D." is also hidden in the signature). |
 | `name_part_min_length` | `4` | Each name/surname of a detected person with at least this many letters is also searched on its own ("la Sra. Martínez"), in Title case and UPPER case. |
 | `pdf.remove_images` | `true` | Remove every image from PDFs (signatures, ID scans, scanned pages). If `false`, image-only pages are left untouched and **fail verification**. |
@@ -14,6 +15,26 @@ All detection rules live in [`sensitive_fields.yaml`](../sensitive_fields.yaml).
 | `excel_content_detection.min_ratio` | `0.6` | Share of values that must each be a single sensitive item of the same type. |
 | `excel_content_detection.min_values` | `2` | Minimum non-empty values needed to classify a column by content. |
 | `verification.min_value_length` | `4` | Original values shorter than this are not searched literally in the output (an age `35` legitimately appears in `35 horas`). |
+
+To change the rules without touching the package, copy `rules.yaml` and pass it: `Prefilter(rules=Path("my-rules.yaml"))`.
+
+## The dictionary
+
+A YAML file with your own words ([example](../dictionary.example.yaml)). It works for LLMs and documents.
+
+- `hide`: entries with a `type` (any name, letters and `_`) and `words`. The words of one entry share a label, and an LLM answer gets the **first** one back. They win over every rule, except inside an email address or URL, which is hidden whole.
+- `ignore`: words that are never hidden, for false positives.
+
+Case and accents do not matter, and only whole words match. If the file is missing or has a mistake, nothing starts: going on without it would let your words out.
+
+## Environment variables
+
+| Variable | Meaning |
+|---|---|
+| `ANONYMIZER_DICTIONARY` | Path of your dictionary. |
+| `ANONYMIZER_NAMES` | `1`: `hide` and `gateway` also use GLiNER, like `--names`. |
+| `ANONYMIZER_MODEL_DIR` | Where GLiNER is (default `~/.cache/offline-anonymizer`). |
+| `LOCAL_LLM_URL` | Gateway: a model in your network with OpenAI's format. It must be a private address. |
 
 ## `definitions`
 
@@ -62,6 +83,6 @@ Columns whose header matches nothing are classified by content (see `excel_conte
 
 1. Add the pattern(s) to `patterns` (and keywords to `excel_columns` if it appears as a column).
 2. Add a positive and, if relevant, a negative case to `tests/test_detection.py`.
-3. Add an example to `generate_contracts.py` so the end-to-end tests cover it.
+3. Add an example to `documents/samples.py` so the end-to-end tests cover it.
 4. Document it in [detection-rules.md](detection-rules.md).
-5. Run `bash scripts/check.sh` and the full pipeline (`python run_pipeline.py --generate`).
+5. Run `uv run bash scripts/check.sh` and the full pipeline (`offline-anonymizer pipeline --generate`).

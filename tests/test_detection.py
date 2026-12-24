@@ -1,7 +1,7 @@
-"""Unit tests for the rule-based detection in pii.py (sensitive_fields.yaml)."""
+"""Unit tests for the rule-based detection in pii.py (rules.yaml)."""
 import pytest
 
-import pii
+from offline_anonymizer import pii
 
 RULES = pii.load_rules()
 
@@ -24,7 +24,7 @@ def kinds(text, known=None):
     ("tarjeta 4111 1111 1111 1111", "TARJETA", "4111 1111 1111 1111"),
     ("móvil 654 321 987", "TELEFONO", "654 321 987"),
     ("tel. +34 912 345 678", "TELEFONO", "+34 912 345 678"),
-    ("escribe a laura@gmail.com", "EMAIL", "laura@gmail.com"),
+    ("escribe a laura@example.com", "EMAIL", "laura@example.com"),
     ("web www.ejemplo.es", "URL", "www.ejemplo.es"),
     ("perfil @cfernandez_dev", "USUARIO", "@cfernandez_dev"),
     ("IP 192.168.10.45", "IP", "192.168.10.45"),
@@ -95,6 +95,9 @@ def test_companies(text, value):
     ("en calidad de gerente de Transportes Hermanos García", "gerente"),          # company wins the rest
     ("bajo la supervisión de la jefa de sala.", "jefa de sala"),                  # article, no context
     ("Habla con el conductor de reparto", "conductor de reparto"),
+    ("puesto de trabajo: Analista de Datos", "Analista de Datos"),
+    ("puesto de trabajo de camarero.", "camarero"),
+    ("cargo: Director financiero", "Director financiero"),
 ])
 def test_job_titles(text, value):
     assert ("CARGO", value) in kinds(text)
@@ -138,6 +141,11 @@ def test_places():
     "el responsable del tratamiento y el documento oficial",
     "la Trabajadora presta servicios para la Empresa desde",
     "trabaja en esta empresa",
+    "los gastos corren a cargo del empleado.",                  # "cargo de" + "l empleado"
+    "a cargo de la empresa.",
+    "adaptación del puesto de trabajo.",                       # "puesto de" + "trabajo"
+    "el puesto de trabajo de la Trabajadora",
+    "CONTRATO DE TRABAJO",
 ])
 def test_no_false_positives(text):
     assert kinds(text) == []
@@ -181,13 +189,13 @@ def test_header_classification(header, kind):
 
 
 def test_content_classification():
-    assert pii.classify_by_content(["12345678Z", "87654321X", "Y2345678W"], RULES) in {"DNI", "NIE"}
+    assert pii.classify_by_content(["12345678Z", "87654321A", "Y2345678W"], RULES) in {"DNI", "NIE"}
     assert pii.classify_by_content(["Laura Martínez Gómez", "Carlos Fernández López"], RULES) == "PERSONA"
     assert pii.classify_by_content(["Cerrada", "Abierta", "Pendiente"], RULES) is None
 
 
 def test_disabled_types(tmp_path):
-    config = pii.CONFIG_PATH.read_text(encoding="utf-8").replace(
+    config = pii.RULES_PATH.read_text(encoding="utf-8").replace(
         "disabled_types: []", "disabled_types: [FECHA, IMPORTE]")
     path = tmp_path / "rules.yaml"
     path.write_text(config, encoding="utf-8")

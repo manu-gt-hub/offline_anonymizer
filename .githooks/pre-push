@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# The whole repository through the security gate before anything leaves this computer.
+set -u
+cd "$(git rev-parse --show-toplevel)" || exit 1
+. .githooks/python.sh
+"$PY" scripts/security_check.py || { echo "pre-push: security gate failed."; exit 1; }

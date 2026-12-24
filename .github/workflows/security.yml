@@ -1,0 +1,27 @@
+name: Security
+
+# The same gate as the git hooks (scripts/security_check.py), plus the whole git history.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * 1"   # Mondays: vulnerabilities published since the last change
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install ruff==0.17.8
+      - run: python scripts/security_check.py --strict
+      - name: Secrets in the git history (gitleaks)
+        if: always()
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner --verbose

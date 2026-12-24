@@ -1,19 +1,22 @@
 # Detection rules
 
-What `offline_anonymizer` detects, how, and what it can miss. The rules themselves are in [`sensitive_fields.yaml`](../sensitive_fields.yaml); see [configuration.md](configuration.md) for the format.
+What `offline_anonymizer` detects, how, and what it can miss. The rules themselves are in [`rules.yaml`](../src/offline_documents/rules.yaml); see [configuration.md](configuration.md) for the format.
 
-Detection is deterministic and offline: regular expressions, word lists, spreadsheet header keywords and column-content analysis. No LLM, ML model or network service is involved, by design (see the Decisions table in [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md)).
+Four sources, merged in `pii.detect()`: the rules, Presidio's recognizers, the user's dictionary and, only if asked, GLiNER. The first three are deterministic. GLiNER is a local model: it finds names that no rule can, and it can also be wrong. Nothing is sent anywhere to detect.
 
 ## Labels
 
 Each detected value is replaced by `[TYPE_N]`. The same value gets the same label everywhere in a file, and shorter mentions of a known person reuse that person's label (`J. Ortega`, `Sr. Ortega` and `JAVIER` all become the label of `Javier Ortega Ruiz`). Numbering restarts in every file, so labels cannot be used to link files.
+
+The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different labels, because each one has to come back as it was written and they could be two people. Only the words of one dictionary entry share a label. Numbering restarts in every request.
 
 ## Catalogue
 
 | Type | Examples | How |
 |---|---|---|
 | `PERSONA` | `D. Javier Ortega Ruiz`, `Fdo.: …`, `Nombre: …`, `Marta Ruiz Navarro`, `LAURA MARTÍNEZ GÓMEZ`, `Pedro Sánchez`, `J. Ortega`, `Sonia` | Titles and signatures; labels such as `Nombre:` or `Contacto de emergencia:`; first-name list followed by capitalized words; capitalized word + surname list; initials + surname; known first names alone; then propagation of every name part |
-| `DNI` | `12345678Z`, `12.345.678-Z` | Format |
+| `CLAVE` | API keys and private keys | Format |
+| `DNI` | `12345678Z`, `12.345.678-Z`, `12345678 z` | Format; Presidio also checks the letter |
 | `NIE` | `Y2345678W` | Format |
 | `NIF` | `K1234567L` (K/L/M) | Format |
 | `CIF` | `B87654321` | Format |
@@ -23,7 +26,7 @@ Each detected value is replaced by `[TYPE_N]`. The same value gets the same labe
 | `CCC` | `28/1234567/89` | Format |
 | `IBAN` / `BIC` / `CUENTA` / `TARJETA` | `ES91 2100 …`, `BIC CAIXESBBXXX`, 20-digit account, 16-digit card | Format (BIC needs context) |
 | `TELEFONO` | `654 321 987`, `+34 912 345 678`, `699 12 34 56`, foreign `+44 …` | Format |
-| `EMAIL` / `URL` / `USUARIO` | `a@b.es`, `www.x.es/path`, `@handle` | Format |
+| `EMAIL` / `URL` / `USUARIO` | `ana@example.com`, `www.x.es/path`, `@handle` | Format |
 | `IP` / `MAC` / `COORDENADAS` | `192.168.10.45`, `00:1A:2B:3C:4D:5E`, `40.4203, -3.6773` | Format |
 | `MATRICULA` | `4821 KLM`, `M-4521-ZX` | Format |
 | `NACIMIENTO` | `fecha de nacimiento 14/03/1991`, `nacida el 2 de mayo de 1990` | Context + date |
@@ -44,6 +47,10 @@ Each detected value is replaced by `[TYPE_N]`. The same value gets the same labe
 4. **Everything else**: text cells go through the free-text rules; numbers that match an identifier (a phone stored as a number) are replaced; date cells become `[FECHA_N]`; sheet names are anonymized too.
 
 ## Limitations
+
+- **LLM requests: context identifies too.** "The only pharmacist in that village" has nothing to hide for a rule. What is sent is pseudonymised, not anonymous.
+- **LLM requests: numbers in the arguments of a tool** come back as text (`"654321987"`).
+- **`--names` in documents** is used to anonymize, not to verify: `verify` checks only with the deterministic sources.
 
 - **Names without any clue.** A name that is not in the word lists, has no title or label and does not appear elsewhere in the file (or in a name column) is missed. Rare foreign names are the typical case. Extend `FIRST_NAMES` / `SURNAMES` when needed.
 - **False positives.** Capitalized phrases made of a list name and another capitalized word can be taken for a person. Add the offending word to `NOT_A_NAME`.

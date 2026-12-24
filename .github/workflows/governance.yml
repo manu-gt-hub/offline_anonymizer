@@ -1,0 +1,23 @@
+name: Governance
+
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays
+
+permissions:
+  contents: read
+  pull-requests: write # the comment on the pull request
+  issues: write # the report issue of the runs without a pull request
+
+jobs:
+  compliance:
+    uses: manu-gt-hub/governance-bot/.github/workflows/evaluate-compliance.yml@v1
+    with: { profile: compliance.yml, language: english }
+  architecture:
+    uses: manu-gt-hub/governance-bot/.github/workflows/evaluate-architecture.yml@v1
+    with: { profile: architecture.yml, language: english }
+  vulnerabilities:
+    uses: manu-gt-hub/governance-bot/.github/workflows/evaluate-vulnerabilities.yml@v1
+    with: { language: english }

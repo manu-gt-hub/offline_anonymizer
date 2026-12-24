@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install once per clone: git config core.hooksPath .githooks
-# Blocks commits on main/master, commits with secrets or secret files, and failing checks.
+# Blocks commits on main/master, failing checks and what scripts/security_check.py finds.
 # Never bypass with --no-verify.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
@@ -11,23 +11,14 @@ if { [ "$branch" = "main" ] || [ "$branch" = "master" ]; } && [ "${ALLOW_MAIN_CO
   exit 1
 fi
 
-files="$(git diff --cached --name-only --diff-filter=ACMR)"
-bad_files="$(printf '%s\n' "$files" | grep -E '(^|/)(\.env(\..*)?|.*\.(pem|key|p12)|credentials.*\.json)$|(^|/)secrets/' | grep -vE '\.(example|sample|template)$' || true)"
-if [ -n "$bad_files" ]; then
-  echo "pre-commit: secret files staged:"; printf '  %s\n' $bad_files; exit 1
-fi
-
-# Documents (originals or anonymized) must never be committed, even with git add -f.
-data_files="$(printf '%s\n' "$files" | grep -E '^(input|staging|anonymized)/|(^|/)errors\.log$' || true)"
+# Documents (originals or anonymized) and the user's dictionary must never be committed.
+data_files="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^(data|input|staging|anonymized)/|(^|/)(errors\.log|dictionary\.yaml)$' || true)"
 if [ -n "$data_files" ]; then
-  echo "pre-commit: document data must never be committed (input/, staging/, anonymized/, errors.log):"
+  echo "pre-commit: documents and the dictionary must never be committed:"
   printf '  %s\n' $data_files; exit 1
 fi
 
-secrets='(AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35})'
-hits="$(git diff --cached -U0 --no-color -- . ':(exclude).githooks/pre-commit' | grep -E '^\+[^+]' | grep -nE "$secrets" || true)"
-if [ -n "$hits" ]; then
-  echo "pre-commit: possible secrets in staged changes:"; printf '%s\n' "$hits" | head -n 10; exit 1
-fi
+. .githooks/python.sh
+"$PY" scripts/security_check.py --staged || { echo "pre-commit: security gate failed."; exit 1; }
 
 SKIP_TESTS=1 bash scripts/check.sh || { echo "pre-commit: checks failed. Fix them; do not bypass the hook."; exit 1; }

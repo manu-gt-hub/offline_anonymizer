@@ -1,17 +1,17 @@
-"""Generate sample HR documents with fictitious personal data in input/.
+"""Generate sample HR documents with fictitious personal data in data/input/.
 
 PDF:
-- input/acuerdo_laboral.pdf               (employment agreement)
-- input/contrato_trabajo_indefinido.pdf   (permanent employment contract)
-- input/nomina_octubre_2026.pdf           (payslip from another employer, table layout)
+- data/input/acuerdo_laboral.pdf          (employment agreement)
+- data/input/contrato_trabajo_indefinido.pdf   (permanent employment contract)
+- data/input/nomina_octubre_2026.pdf      (payslip from another employer, table layout)
 Excel:
-- input/plantilla_empleados.xlsx          (employee master data + payroll sheet)
-- input/registro_incidencias.xlsx         (HR incident log with free-text notes)
-- input/proveedores.xlsx                  (suppliers: company names, contacts, addresses)
+- data/input/plantilla_empleados.xlsx     (employee master data + payroll sheet)
+- data/input/registro_incidencias.xlsx    (HR incident log with free-text notes)
+- data/input/proveedores.xlsx             (suppliers: company names, contacts, addresses)
 CSV / text:
-- input/fichajes.csv                      (time clock export with unhelpful headers)
-- input/nota_interna.txt                  (free-text internal memo)
-- input/certificado_empresa.txt           (company certificate: trades, organisations, addresses)
+- data/input/fichajes.csv                 (time clock export with unhelpful headers)
+- data/input/nota_interna.txt             (free-text internal memo)
+- data/input/certificado_empresa.txt      (company certificate: trades, organisations, addresses)
 
 Addresses, company names and professional categories are written in many
 different formats on purpose (comma before the number, "s/n", staircase and
@@ -20,8 +20,8 @@ floor, legal form with or without dots, lower-case trades...).
 The document text is in Spanish because they are Spanish HR documents.
 
 Usage:
-    python generate_contracts.py              # -> input/
-    python generate_contracts.py -o other/
+    offline-anonymizer generate                    # -> data/input/
+    offline-anonymizer generate -o other/
 """
 import argparse
 import csv
@@ -38,7 +38,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-INPUT_DIR = Path(__file__).parent / "input"
+INPUT_DIR = Path.cwd() / "data" / "input"
 
 # ---------------------------------------------------------------------------
 # Fictitious data
@@ -53,9 +53,9 @@ COMPANY = {
     "representative": "Javier Ortega Ruiz",
     "representative_id": "50123456K",
     "position": "Director de Recursos Humanos",
-    "email": "rrhh@solucionesiberia.es",
+    "email": "rrhh@example.com",
     "phone": "+34 912 345 678",
-    "web": "www.solucionesiberia.es",
+    "web": "www.example.com",
 }
 
 EMPLOYEE_F = {
@@ -67,7 +67,7 @@ EMPLOYEE_F = {
     "postal_code": "41004",
     "city": "Sevilla",
     "phone": "654 321 987",
-    "email": "laura.martinez91@gmail.com",
+    "email": "laura.martinez91@example.com",
     "age": "35",
     "marital_status": "soltera",
     "iban": "ES91 2100 0418 4502 0005 1332",
@@ -75,14 +75,14 @@ EMPLOYEE_F = {
 
 EMPLOYEE_M = {
     "name": "Carlos Fernández López",
-    "id": "87654321X",
+    "id": "87654321A",
     "birth_date": "02/11/1985",
     "nss": "46/87654321/12",
     "address": "Calle Colón 8, 1º C",
     "postal_code": "46004",
     "city": "Valencia",
     "phone": "678 901 234",
-    "email": "cfernandez@outlook.com",
+    "email": "cfernandez@example.com",
     "nationality": "española",
     "car_plate": "4821 KLM",
     "iban": "ES76 0049 1500 0512 3456 7892",
@@ -175,7 +175,8 @@ def employment_agreement():
         _p("<b>SEGUNDA. Teletrabajo.</b> La Trabajadora podrá prestar servicios a distancia dos "
            "días por semana, conforme a la Ley 10/2021, de 9 de julio, de trabajo a distancia. "
            "La Empresa facilitará los medios informáticos necesarios y abonará una compensación "
-           "de 40 euros mensuales en concepto de gastos."),
+           "de 40 euros mensuales en concepto de gastos. Los gastos de conexión corren a cargo "
+           "del empleado y la Empresa adaptará su puesto de trabajo a sus necesidades."),
         _p("<b>TERCERA. Retribución.</b> El salario bruto anual pasará a ser de 34.500 euros, "
            "distribuidos en 14 pagas, que se abonarán mediante transferencia bancaria a la cuenta "
            f"con IBAN {e['iban']}, titularidad de la Trabajadora."),
@@ -285,11 +286,11 @@ EMPLOYEES = [
      "Indefinido", dt.date(2026, 12, 1), 48000, EMPLOYEE_M["car_plate"],
      "Teletrabajo desde Valencia los lunes y viernes"),
     ("Ahmed", "Benali Haddad", WORKERS_REP["nie"], dt.date(1988, 6, 21), "08/45678901/23",
-     "Calle Mayor 10, 3º A", "28013", "Madrid", WORKERS_REP["phone"], "a.benali@gmail.com",
+     "Calle Mayor 10, 3º A", "28013", "Madrid", WORKERS_REP["phone"], "a.benali@example.com",
      "ES12 1465 0100 9112 3456 7890", "Técnico de Sistemas", "Tecnología", "Indefinido",
      dt.date(2019, 9, 16), 31000, "M-4521-ZX", "Delegado de personal. Pasaporte PAB123456"),
-    ("María José", "Sánchez Pérez", "23456789D", dt.date(1979, 1, 30), "18/23456789/01",
-     "Plaza Nueva 5, 1º D", "18010", "Granada", "+34 958 112 233", "mjsanchez@yahoo.es",
+    ("María José", "Sánchez Pérez", "23456789B", dt.date(1979, 1, 30), "18/23456789/01",
+     "Plaza Nueva 5, 1º D", "18010", "Granada", "+34 958 112 233", "mjsanchez@example.com",
      "ES80 2038 5778 9830 0076 0236", "Responsable de Nóminas", "Recursos Humanos", "Temporal",
      dt.date(2024, 4, 8), 39500, "2876 HJK", "Nacida en Granada. IP de acceso VPN 192.168.10.45"),
 ]
@@ -361,7 +362,7 @@ def incidents_workbook():
          "Comunica cambio de domicilio a Calle Mayor 10, 3º A, 28013 Madrid. Nuevo móvil 622 98 76 54.",
          "Cerrada"),
         (dt.date(2026, 10, 15), "Carlos Fernández López",
-         "Se le asigna el vehículo 4821 KLM. Enviar copia del contrato a cfernandez@outlook.com.",
+         "Se le asigna el vehículo 4821 KLM. Enviar copia del contrato a cfernandez@example.com.",
          "Cerrada"),
         (dt.date(2026, 10, 28), "Ahmed Benali Haddad",
          "Solicita adelanto de nómina de 1.200 euros por motivos familiares. Llamar al 699 12 34 56.",
@@ -399,7 +400,7 @@ def time_clock_csv():
          "Teletrabajo desde casa"],
         ["F-003", "Ahmed Benali Haddad", WORKERS_REP["nie"], "07:55", "16:00", "40.4168, -3.7038",
          "Avisa a Sonia por retraso, móvil 699 12 34 56"],
-        ["F-004", "María José Sánchez Pérez", "23456789D", "08:30", "15:30", "37.1773, -3.5986",
+        ["F-004", "María José Sánchez Pérez", "23456789B", "08:30", "15:30", "37.1773, -3.5986",
          "Firma: M. J. Sánchez Pérez"],
     ]
     path = INPUT_DIR / "fichajes.csv"
@@ -414,7 +415,7 @@ def internal_memo_txt():
         "NOTA INTERNA - RECURSOS HUMANOS\n\n"
         "Asunto: renovación del contrato de LAURA MARTÍNEZ GÓMEZ\n\n"
         "Laura ha solicitado ampliar el teletrabajo. Su responsable, Javier Ortega Ruiz, "
-        "lo aprueba. Contacto: laura.martinez91@gmail.com / 654 321 987.\n"
+        "lo aprueba. Contacto: laura.martinez91@example.com / 654 321 987.\n"
         "DNI 12.345.678-Z, nº de empleado EMP-0042, BIC CAIXESBBXXX.\n"
         "Fecha de la reunión: 18/11/2026 en Sevilla.\n"
         "Reunión previa con el proveedor Limpiezas Brillo Norte SL en su sede de "
@@ -441,7 +442,7 @@ PAYSLIP_EMPLOYER = {
 
 PAYSLIP_EMPLOYEE = {
     "name": "Rocío Herrera Campos",
-    "id": "34567890V",
+    "id": "34567890T",
     "nss": "29/34567890/11",
     "category": "Camarera de sala",
     "address": "Calle Real s/n",
@@ -503,20 +504,20 @@ def suppliers_workbook():
     ws.title = "Proveedores"
     rows = [
         ("Limpiezas Brillo Norte SL", "B48123456", "Itziar Etxeberria Goikoetxea", "944 123 456",
-         "itziar@brillonorte.es", "Calle Licenciado Poza 31, 2º dcha., 48011 Bilbao",
+         "itziar@example.com", "Calle Licenciado Poza 31, 2º dcha., 48011 Bilbao",
          "Limpieza de oficinas", "Contrato renovado por Javier Ortega Ruiz."),
         ("Talleres Mecánicos Ebro", "B50987654", "Jorge Lázaro Pina", "976 555 012",
-         "taller@ebro-mecanica.es", "Polígono Malpica, parcela 12, 50016 Zaragoza",
+         "taller@example.com", "Polígono Malpica, parcela 12, 50016 Zaragoza",
          "Mantenimiento de la flota", "Revisión del vehículo 4821 KLM por el mecánico de guardia."),
         ("Consultora Atlántica S.A.U.", "A15123456", "Noelia Castro Varela", "+34 981 222 333",
-         "ncastro@atlantica-consultora.es", "Rúa do Vilar 14, 15705 Santiago de Compostela",
+         "ncastro@example.com", "Rúa do Vilar 14, 15705 Santiago de Compostela",
          "Auditoría de protección de datos",
          "Interlocutora: la Sra. Castro, en calidad de responsable de cumplimiento."),
         ("Asociación Cultural Río Verde", "G28123456", "Mar Ibáñez Rubio", "611 444 555",
-         "info@rioverde.org", "C/ de la Paz nº 14, bajo, 28012 Madrid", "Actividades de RSC",
+         "info@example.com", "C/ de la Paz nº 14, bajo, 28012 Madrid", "Actividades de RSC",
          "Colabora como monitor de tiempo libre Ahmed Benali Haddad."),
         ("Construcciones Pérez, S.A.", "A50111222", "Ramón Pérez Gil", "976 333 444",
-         "obras@construccionesperez.es", "Ctra. de Logroño km 5, nave 3, 50011 Zaragoza",
+         "obras@example.com", "Ctra. de Logroño km 5, nave 3, 50011 Zaragoza",
          "Reforma de la sede", "Domicilio social en Avenida de Cataluña, 120, 50014 Zaragoza."),
     ]
     _sheet(ws, ["Razón social", "CIF", "Persona de contacto", "Teléfono", "Email", "Dirección",
@@ -573,7 +574,7 @@ def main(argv=None) -> int:
     global INPUT_DIR
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-o", "--output", type=Path, default=INPUT_DIR,
-                    help="folder where the sample documents are written (default: input/)")
+                    help="folder where the sample documents are written (default: data/input/)")
     args = ap.parse_args(argv)
     INPUT_DIR = args.output
     INPUT_DIR.mkdir(parents=True, exist_ok=True)

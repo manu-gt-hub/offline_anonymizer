@@ -1,7 +1,7 @@
-"""Verify the anonymized files in staging/ and release the clean ones.
+"""Verify the anonymized files in data/staging/ and release the clean ones.
 
 For every file in staging/:
-  1. Re-runs the detection rules (sensitive_fields.yaml) on its content:
+  1. Re-runs the detection (rules, Presidio, dictionary) on its content:
      nothing sensitive may be found.
   2. If the original file exists in input/, checks that none of the original
      sensitive values is still present in the anonymized file.
@@ -16,8 +16,8 @@ on each run and removed when everything passes.
 No LLM, no ML model and no network calls are used.
 
 Usage:
-    python verify.py
-    python verify.py -s staging/ -o anonymized/ --source input/
+    offline-anonymizer verify
+    offline-anonymizer verify -s staging/ -o anonymized/ --source input/
 Exit code: 0 if every file passed, 1 otherwise.
 """
 from __future__ import annotations
@@ -32,7 +32,9 @@ from pathlib import Path
 import pymupdf
 from openpyxl import Workbook
 
-from formats import (
+from offline_anonymizer.dictionary import Dictionary, add_options
+from offline_anonymizer.documents.formats import (
+    DATA_DIR,
     PDF_EXT,
     SUPPORTED_EXT,
     TABLE_EXT,
@@ -43,9 +45,9 @@ from formats import (
     read_text,
     source_for,
 )
-from pii import (
-    BASE_DIR,
+from offline_anonymizer.pii import (
     LABEL_RE,
+    Labeler,
     Match,
     Rules,
     build_known,
@@ -59,7 +61,7 @@ from pii import (
     sensitive_columns,
 )
 
-LOG_PATH = BASE_DIR / "errors.log"
+LOG_PATH = DATA_DIR / "errors.log"
 
 
 def _squash(text: str) -> str:
@@ -240,16 +242,40 @@ def verify_file(path: Path, source: Path | None, rules: Rules) -> list[str]:
     return [f"unsupported file type: {ext} (supported: {', '.join(sorted(SUPPORTED_EXT))})"]
 
 
-def main() -> int:
+def released_name(name: str, rules: Rules, folder: Path) -> str:
+    """File names have names too: "Contrato_Laura Martínez.pdf" -> "Contrato_PERSONA_1.pdf"."""
+    path = Path(name)
+    text = re.sub(r"[_.-]", " ", path.stem)
+    found = detect(text, rules)
+    if len(text.title()) == len(text):   # "contrato_laura_ruiz"
+        found += [m for m in detect(text.title(), rules) if m.kind == "PERSONA"
+                  and all(m.end <= f.start or m.start >= f.end for f in found)]
+        found.sort(key=lambda m: m.start)
+    if not found:
+        return name
+    labeler, stem = Labeler(), path.stem
+    for m in reversed(found):
+        stem = stem[:m.start] + labeler.label(m.kind, m.key).strip("[]") + stem[m.end:]
+    new, n = stem + path.suffix, 1
+    while (folder / new).exists():   # two contracts must not become the same file
+        n += 1
+        new = f"{stem} ({n}){path.suffix}"
+    return new
+
+
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("-s", "--staging", type=Path, default=BASE_DIR / "staging")
-    ap.add_argument("-o", "--output", type=Path, default=BASE_DIR / "anonymized")
-    ap.add_argument("--source", type=Path, default=BASE_DIR / "input",
+    ap.add_argument("-s", "--staging", type=Path, default=DATA_DIR / "staging")
+    ap.add_argument("-o", "--output", type=Path, default=DATA_DIR / "anonymized")
+    ap.add_argument("--source", type=Path, default=DATA_DIR / "input",
                     help="folder with the original files, used for the cross-check")
     ap.add_argument("--log", type=Path, default=LOG_PATH, help="where to write the error log")
-    args = ap.parse_args()
+    add_options(ap)
+    args = ap.parse_args(argv)
+    if args.source.is_file():
+        args.source = args.source.parent
 
-    rules = load_rules()
+    rules = load_rules(dictionary=Dictionary.load(args.dictionary))
     files = sorted(f for f in args.staging.glob("*") if f.is_file() and not is_ignored(f)) \
         if args.staging.is_dir() else []
     if not files:
@@ -268,10 +294,11 @@ def main() -> int:
             failures[path.name] = errors
             print(f"FAIL {path.name}: {len(errors)} problem(s), kept in staging")
         else:
-            shutil.copy2(path, args.output / path.name)
+            name = released_name(path.name, rules, args.output)
+            shutil.copy2(path, args.output / name)
             path.unlink()
             note = "" if source else " (original not found, cross-check skipped)"
-            print(f"OK   {path.name} -> {args.output.name}/{note}")
+            print(f"OK   {path.name} -> {args.output / name}{note}")
 
     if failures:
         stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")

@@ -1,9 +1,10 @@
 # =============================================================================
-# Sensitive fields configuration - shared by anonymize.py and verify.py
+# Detection rules - shared by the documents pipeline and the LLM prefilter
 # =============================================================================
 # Everything that is considered personal/sensitive data is defined here, for
 # PDFs and text files (free text) and for Excel/CSV files (free text + whole
-# columns). Detection is purely rule-based: no LLM, no ML model, no network.
+# columns). Presidio's recognizers (presidio.py) and the user's dictionary
+# (dictionary.py) are added to these rules in the code.
 #
 # Regexes are Python `re` syntax. Use single-quoted YAML strings so
 # backslashes are literal (a literal single quote is written as '').
@@ -15,6 +16,11 @@
 # Types listed here are NOT anonymized (and not checked by verify.py),
 # e.g. [FECHA, IMPORTE] to keep dates and money amounts visible.
 disabled_types: []
+
+# The LLM prefilter leaves these visible: they rarely identify anybody on their
+# own and a model needs them to answer well. Empty the list to hide everything.
+llm:
+  keep: [FECHA, LUGAR, CARGO]
 
 # Types whose value, once detected, is searched literally across the whole
 # file (a name found after "D." is also hidden in the signature line).
@@ -54,7 +60,8 @@ definitions:
   NOT_A_NAME: '(?!{{FORM_LABELS}})(?!(?:Fdo|Don|Doña|Dña|Sr|Sra|Srta|Por|Con|En|El|La|Los|Las|Del|Y|Calle|Avenida|Plaza|Paseo|Hospital|Colegio|Banco|Universidad|San|Santa|Santo|Real|Ley|Mayor)\b)'
   NAME_WORD: '{{NOT_A_NAME}}[{{UPPER}}][{{LOWER}}]+'
   NAME_WORD_UPPER: '(?!(?:FDO|DON|DOÑA|POR|CON|EN|EL|LA|LOS|LAS|DEL|Y|DE)\b)[{{UPPER}}]{2,}'
-  NAME_LINK: '(?:(?:de|del|de la|de los|y)\s+)'
+  # "y" joins two surnames (Ortega y Gasset), but not two people (Laura Gómez y Pedro Ruiz)
+  NAME_LINK: '(?:(?:de|del|de la|de los)\s+|y\s+(?!(?:{{FIRST_NAMES}})(?!\w)))'
   PLACE: '[{{UPPER}}][{{LOWER}}]+(?:[\s-]+(?:(?:de|del|de la|de los|de las|la|el)\s+)?[{{UPPER}}][{{LOWER}}]+){0,3}'
   MONTHS: '(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)'
   # Job title head words (regex alternatives, joined with "|"). Written
@@ -193,6 +200,9 @@ gazetteers:
 # anonymized; the rest is context. Order matters: when two matches overlap,
 # the pattern listed first wins, so specific identifiers go before generic ones.
 patterns:
+  # --- Credentials (people paste them into prompts) ---
+  - type: CLAVE
+    regex: '-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)|\b(?:sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|hf_[A-Za-z0-9]{30,}|eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,})'
   # --- Online identifiers ---
   - {type: EMAIL, regex: '[\w.+-]+@[\w-]+(?:\.[\w-]+)+'}
   - {type: URL, regex: '\b(?:https?://|www\.)[^\s,;()<>]+[^\s,;.()<>]'}

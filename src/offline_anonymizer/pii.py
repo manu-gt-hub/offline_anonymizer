@@ -1,8 +1,12 @@
-"""Shared, rule-based personal data detection used by anonymize.py and verify.py.
+"""Personal data detection, shared by the documents pipeline and the LLM prefilter.
 
-All rules live in sensitive_fields.yaml. No LLM, no ML model and no network
-calls are involved: detection is done with regular expressions, gazetteers
-(word lists) and Excel/CSV header keywords and column contents only.
+`detect()` merges four sources and resolves the overlaps:
+  1. rules.yaml: regular expressions, word lists and spreadsheet header keywords
+  2. presidio.py: Presidio's recognizers that check format and control digits
+  3. dictionary.py: the user's own words (always hidden, or never hidden)
+  4. names.py: GLiNER, a local model that finds names. Optional and off by default
+
+Nothing here makes a network call.
 """
 from __future__ import annotations
 
@@ -10,17 +14,21 @@ import datetime as dt
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 
-# Repository root; documents live under data/, rules under config/.
-BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
-CONFIG_PATH = BASE_DIR / "config" / "sensitive_fields.yaml"
+from offline_anonymizer import presidio
+from offline_anonymizer.dictionary import Dictionary
+
+RULES_PATH = Path(__file__).with_name("rules.yaml")
 # Labels written in place of sensitive data, e.g. [PERSONA_1].
 LABEL_RE = re.compile(r"^\[[A-Z_]+_\d+\]$")
+LABEL_ANYWHERE = re.compile(r"\[[A-Z_]+_\d+\]")
+# Finds (start, end, type) in a text, in addition to the patterns of rules.yaml
+Detector = Callable[[str], Iterable[tuple[int, int, str]]]
 
 
 @dataclass
@@ -32,6 +40,7 @@ class Match:
     key: str           # canonical value, used to assign a stable label
     prio: int = 0      # lower wins when two matches overlap
     known: bool = False  # True if it comes from a value already detected elsewhere
+    main: str = ""       # main word of its entry, if it comes from the user's dictionary
 
 
 @dataclass
@@ -55,6 +64,9 @@ class Rules:
     pdf_remove_images: bool
     min_value_length: int
     types: set[str] = field(default_factory=set)
+    disabled: set[str] = field(default_factory=set)
+    detectors: list[Detector] = field(default_factory=lambda: [presidio.find])
+    dictionary: Dictionary = field(default_factory=Dictionary)
 
 
 # ---------------------------------------------------------------------------
@@ -84,9 +96,13 @@ def normalize_header(value) -> str:
     return re.sub(r"[^a-z0-9]+", " ", strip_accents(value).lower()).strip()
 
 
-def load_rules(path: Path = CONFIG_PATH) -> Rules:
+def load_rules(path: Path = RULES_PATH, *, dictionary: Dictionary | None = None,
+               for_llm: bool = False) -> Rules:
+    """`for_llm` leaves visible the types in `llm.keep`: a model needs them to answer well."""
     cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
     disabled = {t.upper() for t in cfg.get("disabled_types") or []}
+    if for_llm:
+        disabled |= {t.upper() for t in (cfg.get("llm") or {}).get("keep") or []}
 
     defs: dict[str, str] = {}
     for name, value in (cfg.get("definitions") or {}).items():
@@ -132,6 +148,8 @@ def load_rules(path: Path = CONFIG_PATH) -> Rules:
         pdf_remove_images=bool((cfg.get("pdf") or {}).get("remove_images", True)),
         min_value_length=int((cfg.get("verification") or {}).get("min_value_length", 4)),
         types={k for k, _, _ in patterns} | {k for k, _, _ in excel_columns},
+        disabled=disabled,
+        dictionary=dictionary or Dictionary(),
     )
 
 
@@ -155,7 +173,42 @@ def detect(text: str, rules: Rules, known: list[Known] | None = None) -> list[Ma
             g = groups[0] if groups else 0
             value = m.group(g)
             candidates.append(Match(kind, value, m.start(g), m.end(g), normalize(value), prio))
+    labels = [m.span() for m in LABEL_ANYWHERE.finditer(text)]
+    for find in rules.detectors:
+        for start, end, kind in find(text):
+            # A label such as [PERSONA_1] is already anonymized: a model may take it for a name.
+            if kind not in rules.disabled and all(end <= a or start >= b for a, b in labels):
+                value = text[start:end]
+                prio = rules.type_priority.get(kind, 10_000)
+                candidates.append(Match(kind, value, start, end, normalize(value), prio))
+    candidates = [c for c in candidates if not rules.dictionary.ignores(c.value)]
+    # The user's own words win over everything, except inside an email address or a URL, which
+    # is hidden whole. They ignore `disabled_types`: the user asked for them by name.
+    whole = [c for c in candidates if c.kind in ("EMAIL", "URL")]
+    for start, end, kind, name in rules.dictionary.find(text):
+        if not any(c.start <= start and end <= c.end for c in whole):
+            candidates.append(Match(kind, text[start:end], start, end, normalize(name), -1,
+                                    known=True, main=name))
 
+    return [m for group in _groups(candidates) for m in _resolve(text, group, rules)]
+
+
+def _groups(candidates: list[Match]) -> list[list[Match]]:
+    """Matches that overlap, together. Only they compete, so a long text takes time in
+    proportion to its length."""
+    groups: list[list[Match]] = []
+    limit = -1
+    for c in sorted(candidates, key=lambda c: c.start):  # stable: ties keep their order
+        if c.start >= limit:
+            groups.append([])
+        groups[-1].append(c)
+        limit = max(limit, c.end)
+    order = {id(c): i for i, c in enumerate(candidates)}
+    return [sorted(g, key=lambda c: order[id(c)]) for g in groups]
+
+
+def _resolve(text: str, candidates: list[Match], rules: Rules) -> list[Match]:
+    """Choose the matches that stay among some that overlap."""
     # A match strictly inside a longer match of the same type is dropped, so
     # "M. J. Sánchez Pérez" is hidden whole instead of leaving "M. J." behind.
     # The longer match inherits the key of a known value it contains, so it
@@ -183,6 +236,20 @@ def detect(text: str, rules: Rules, known: list[Known] | None = None) -> list[Ma
     for c in candidates:
         if c.value.strip() and all(c.end <= s.start or c.start >= s.end for s in selected):
             selected.append(c)
+    # A name that lost an overlap may stick out of the winner: what sticks out is hidden too.
+    for c in [c for c in candidates if c.kind == "PERSONA"]:
+        start, end = c.start, c.end
+        for s in selected:
+            if s.start <= start < s.end:
+                start = s.end
+            if s.start < end <= s.end:
+                end = s.start
+        rest = text[start:end]
+        start, end = start + len(rest) - len(rest.lstrip()), end - len(rest) + len(rest.rstrip())
+        if end - start >= rules.name_part_min_length and all(end <= s.start or start >= s.end
+                                                             for s in selected):
+            value = text[start:end]
+            selected.append(Match(c.kind, value, start, end, normalize(value), c.prio))
     return sorted(selected, key=lambda c: c.start)
 
 

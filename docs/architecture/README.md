@@ -1,7 +1,7 @@
 # Architecture
 
 The Markdown files in this folder are the **source of truth** for the architecture; the
-compliance evaluator reads them. Slides in [`slides/`](slides/) are presentation material.
+compliance and architecture evaluators read them. Slides in [`slides/`](slides/) are presentation material.
 If they disagree, the Markdown wins: fix the slides.
 
 ## Conventions

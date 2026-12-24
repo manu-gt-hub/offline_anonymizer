@@ -8,12 +8,12 @@ Each step is run as its own process (exactly as if launched by hand) and its
 output is shown live. At the end a summary tells which files were released,
 which were kept in staging and why (from the log, values already masked).
 
-Nothing here sends data anywhere: both steps are offline and rule-based.
+Nothing here sends data anywhere: both steps are offline.
 
 Usage:
-    python run.py pipeline                 # data/input/ -> data/staging/ -> data/anonymized/
-    python run.py pipeline --generate      # first create the fictitious samples in data/input/
-    python run.py pipeline -i in/ -s st/ -o out/ --log st/errors.log
+    offline-anonymizer pipeline                 # data/input/ -> data/staging/ -> data/anonymized/
+    offline-anonymizer pipeline --generate      # first create the fictitious samples in data/input/
+    offline-anonymizer pipeline -i in/ -s st/ -o out/ --log st/errors.log
 Exit code: 0 if every file was anonymized and passed verification, 1 otherwise.
 """
 from __future__ import annotations
@@ -25,8 +25,9 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT / "data"
+from offline_anonymizer.dictionary import add_options
+from offline_anonymizer.documents.formats import DATA_DIR
+
 LINE = "=" * 72
 
 
@@ -35,8 +36,8 @@ def _header(title: str) -> None:
 
 
 def _run(command: str, args: list[str]) -> tuple[int, list[str], float]:
-    """Run a step through run.py (own process), echo its output live and return (code, lines, seconds)."""
-    cmd = [sys.executable, "-X", "utf8", str(ROOT / "run.py"), command, *args]
+    """Run a step in its own process, echo its output live and return (code, lines, seconds)."""
+    cmd = [sys.executable, "-X", "utf8", "-m", "offline_anonymizer", command, *args]
     start = time.perf_counter()
     lines: list[str] = []
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -73,7 +74,10 @@ def main(argv: list[str] | None = None) -> int:
                     help="create the fictitious sample documents in the input folder first")
     ap.add_argument("--max-problems", type=int, default=5,
                     help="problems shown per failed file in the summary (all are in the log)")
+    add_options(ap)
+    ap.add_argument("--names", action="store_true", help="also look for names with GLiNER")
     args = ap.parse_args(argv)
+    dictionary = ["--dictionary", str(args.dictionary)] if args.dictionary else []
 
     total_start = time.perf_counter()
     step, steps = 0, 3 if args.generate else 2
@@ -89,7 +93,9 @@ def main(argv: list[str] | None = None) -> int:
 
     step += 1
     _header(f"[{step}/{steps}] Anonymizing {args.input} -> {args.staging}")
-    code, lines, secs = _run("anonymize", ["-i", str(args.input), "-o", str(args.staging)])
+    names = ["--names"] if args.names else []
+    code, lines, secs = _run("anonymize", ["-i", str(args.input), "-o", str(args.staging),
+                                                *dictionary, *names])
     print(f"  ({secs:.1f}s)")
     anonymized = [ln.split(" -> ")[0] for ln in lines if " -> " in ln and "items redacted" in ln]
     skipped = [ln.split()[1].rstrip(":") for ln in lines if ln.startswith("SKIPPED ")]
@@ -104,7 +110,8 @@ def main(argv: list[str] | None = None) -> int:
     step += 1
     _header(f"[{step}/{steps}] Verifying {args.staging} -> {args.output}")
     v_code, v_lines, v_secs = _run("verify", ["-s", str(args.staging), "-o", str(args.output),
-                                                 "--source", str(args.input), "--log", str(args.log)])
+                                                 "--source", str(args.input), "--log", str(args.log),
+                                                 *dictionary])
     print(f"  ({v_secs:.1f}s)")
     passed = [m.group(1) for ln in v_lines if (m := re.match(r"OK\s+(\S+)", ln))]
     failed = [m.group(1) for ln in v_lines if (m := re.match(r"FAIL\s+([^:]+):", ln))]
@@ -137,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     print("\nResult: FAILED")
     if failed:
-        print(f"  - Fix the detection (config/sensitive_fields.yaml) for what {args.log.name} reports,")
+        print(f"  - Fix the detection (rules.yaml or your dictionary) for what {args.log.name} reports,")
         print("    then run this script again. Never edit the files in data/staging/ by hand.")
     if errored:
         print("  - Some files could not be read (corrupt, password-protected...): see above.")

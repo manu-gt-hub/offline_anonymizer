@@ -27,6 +27,8 @@ CSV_EXT = {".csv"}
 TEXT_EXT = {".txt", ".md"}
 TABLE_EXT = WORKBOOK_EXT | LEGACY_EXCEL_EXT | CSV_EXT
 SUPPORTED_EXT = PDF_EXT | TABLE_EXT | TEXT_EXT
+# Working folders, under the folder the command is run from
+DATA_DIR = Path.cwd() / "data"
 
 
 def is_ignored(path: Path) -> bool:

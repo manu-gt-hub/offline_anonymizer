@@ -1,6 +1,6 @@
 # Verification
 
-`anonymizer/verify.py` (`python run.py verify`) is the gate between `data/staging/` and `data/anonymized/`. A file is released only if every check passes; otherwise it stays in `data/staging/` and the problems are written to `data/errors.log`.
+`documents/verify.py` (`offline-anonymizer verify`) is the gate between `data/staging/` and `data/anonymized/`. A file is released only if every check passes; otherwise it stays in `data/staging/` and the problems are written to `data/errors.log`.
 
 ## Checks
 
@@ -42,5 +42,5 @@ staging/acuerdo_laboral.pdf
 ## Options
 
 ```
-python run.py verify -s data/staging/ -o data/anonymized/ --source data/input/ --log data/errors.log
+offline-anonymizer verify -s data/staging/ -o data/anonymized/ --source data/input/ --log data/errors.log
 ```

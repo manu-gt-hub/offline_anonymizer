@@ -6,6 +6,8 @@ input/
 staging/
 anonymized/
 errors.log
+# The real names somebody wants to hide (see dictionary.example.yaml)
+dictionary.yaml
 
 # Secrets and local environment (never commit)
 .env

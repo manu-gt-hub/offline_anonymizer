@@ -1,7 +1,7 @@
 """Verify the anonymized files in data/staging/ and release the clean ones.
 
 For every file in staging/:
-  1. Re-runs the detection rules (sensitive_fields.yaml) on its content:
+  1. Re-runs the detection (rules, Presidio, dictionary) on its content:
      nothing sensitive may be found.
   2. If the original file exists in input/, checks that none of the original
      sensitive values is still present in the anonymized file.
@@ -16,8 +16,8 @@ on each run and removed when everything passes.
 No LLM, no ML model and no network calls are used.
 
 Usage:
-    python run.py verify
-    python run.py verify -s staging/ -o anonymized/ --source input/
+    offline-anonymizer verify
+    offline-anonymizer verify -s staging/ -o anonymized/ --source input/
 Exit code: 0 if every file passed, 1 otherwise.
 """
 from __future__ import annotations
@@ -32,7 +32,9 @@ from pathlib import Path
 import pymupdf
 from openpyxl import Workbook
 
-from anonymizer.formats import (
+from offline_anonymizer.dictionary import Dictionary, add_options
+from offline_anonymizer.documents.formats import (
+    DATA_DIR,
     PDF_EXT,
     SUPPORTED_EXT,
     TABLE_EXT,
@@ -43,8 +45,7 @@ from anonymizer.formats import (
     read_text,
     source_for,
 )
-from anonymizer.pii import (
-    DATA_DIR,
+from offline_anonymizer.pii import (
     LABEL_RE,
     Match,
     Rules,
@@ -247,9 +248,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--source", type=Path, default=DATA_DIR / "input",
                     help="folder with the original files, used for the cross-check")
     ap.add_argument("--log", type=Path, default=LOG_PATH, help="where to write the error log")
+    add_options(ap)
     args = ap.parse_args(argv)
 
-    rules = load_rules()
+    rules = load_rules(dictionary=Dictionary.load(args.dictionary))
     files = sorted(f for f in args.staging.glob("*") if f.is_file() and not is_ignored(f)) \
         if args.staging.is_dir() else []
     if not files:

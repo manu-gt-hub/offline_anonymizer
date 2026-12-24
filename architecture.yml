@@ -1,0 +1,62 @@
+# Architecture profile of this project.
+#
+# FACTS about how the project is built, not recommendations. The pattern catalog lives in
+# manu-gt-hub/governance-bot (module architecture) and is updated there; the project is
+# re-evaluated against it on every PR and weekly. Edit this file when the PROJECT changes (new
+# component, AI feature, deployment target...), in the same PR.
+#
+# Use true | false | unknown for yes/no fields. "unknown" is honest and gets flagged in the
+# report; a wrong "false" silently hides recommendations.
+
+schema_version: 1
+reviewed: 2026-12-24                 # YYYY-MM-DD: last time you confirmed this file matches reality
+
+project:
+  name: offline_anonymizer
+  kind: [library, cli, api]                     # web-app | api | pipeline | agent | ml-model | library | cli | iac | other
+  stage: mvp                  # poc | mvp | production
+
+# Catalog areas reviewed for this project:
+# software | data | ai | deployment | testing | security | models
+areas: [software, ai, deployment, testing, security, models]   # add data, ai, models when they apply
+
+software:
+  languages: [python]
+  style: library                  # script | library | monolith | modular-monolith | microservices | serverless
+  exposes_api: true            # the gateway, on 127.0.0.1
+  async_messaging: false
+
+data:
+  used: false                   # the project stores or processes datasets (beyond its own config)
+  processing: []               # batch | streaming | interactive
+  storage: []                  # e.g. [delta-lake, postgres, s3, sqlite, excel]
+  platforms: []                # e.g. [databricks, spark, kafka, dbt, airflow]
+  volume: small                 # small | medium | large
+
+ai:
+  used: true
+  kinds: [llm, classic-ml]                    # llm | rag | agents | embeddings | classic-ml | vision | speech
+  purposes: [extraction]                 # chat | extraction | classification | summarisation | search | code | generation | forecasting | other
+  models: [local/gliner_multi_pii-v1]                   # vendor/model, e.g. [anthropic/claude-sonnet, local/llama3.2:3b]
+  data_must_stay_local: false   # true: data cannot be sent to external AI APIs
+
+deployment:
+  targets: [local]                  # local | kubernetes | serverless | vm | paas | databricks | edge
+  containers: true
+  iac: false
+  ci_cd: true                  # the template ships .github/workflows/ci.yml
+
+testing:
+  unit: true
+  integration: true
+  end_to_end: true
+
+security:
+  internet_facing: false
+  authentication: none         # none | api-key | oauth | basic | other
+  handles_secrets: true        # API keys, tokens, credentials (even only in CI)
+
+evaluation:
+  include: ["src/**", "docs/**", "tests/**", "scripts/**", ".github/**", ".githooks/**", "*.md", "*.toml", "*.yml", "*.yaml", "*.json"]
+  exclude: ["**/fixtures/**", "data/**"]
+  notes: "The gateway listens on 127.0.0.1 and passes on the key of each program: it stores none. Real personal data stays local; the LLM only gets labels."

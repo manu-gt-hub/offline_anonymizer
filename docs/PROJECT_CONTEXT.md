@@ -5,24 +5,24 @@
 ## What
 
 - **Name:** offline_anonymizer
-- **Purpose / problem:** Share HR and legal documents (employment contracts, agreements, employee spreadsheets, time-clock exports, internal memos) without exposing personal data, without sending the documents to any external service.
-- **Users:** People who need to hand over or analyse Spanish HR/legal documents with the personal data removed; they run the scripts locally on their own machine.
-- **In scope (first version):** PDF, Excel (`.xlsx`, `.xlsm`, `.xls`), CSV and text files in Spanish; detection of identifiers, contact data, addresses, places, dates, names, job titles, company names, amounts; real removal + consistent labels; metadata removal; a verification gate (`staging/` → `anonymized/`) with `errors.log`; fictitious sample generator.
-- **Out of scope:** OCR of scanned documents; `.docx`/`.odt`/images/e-mails; re-identification tables (label ↔ value mapping); any GUI or service; languages other than Spanish.
+- **Purpose / problem:** Keep personal data on the user's computer, both when a program calls an LLM and when a document has to be shared.
+- **Users:** Developers who call an LLM from their own project (as a Python library or a local gateway), and people who share Spanish HR/legal documents.
+- **In scope:** hiding and restoring in texts, JSON and requests in Anthropic's and OpenAI's formats; PDF, Excel, CSV and text files with real removal and a verification step; the user's own dictionary; fictitious samples.
+- **Out of scope:** streaming, OpenAI's Responses API, images, OCR, `.docx`, a user interface, a hosted service.
 
 ## Stack
 
-- **Languages / frameworks:** Python 3.10+ (CI on 3.12). PyMuPDF (PDF redaction), openpyxl (Excel), xlrd (legacy `.xls`), PyYAML (rules), ReportLab (sample PDFs). Dev: ruff, pytest.
-- **Data storage / hosting:** Local folders only (`data/input/`, `data/staging/`, `data/anonymized/`), all git-ignored. No database, no hosting.
-- **External services:** None. The tool makes no network calls.
+- **Languages / frameworks:** Python 3.11+, uv. Core: PyYAML, Presidio. Extra `gateway`: Starlette, Uvicorn, HTTPX2. Extra `names`: ONNX Runtime, Tokenizers (GLiNER). Extra `documents`: PyMuPDF, openpyxl, xlrd, ReportLab. Dev: ruff, pytest.
+- **Data storage / hosting:** none; local folders, git-ignored.
+- **External services:** the LLM provider the user chooses, only through the gateway.
 
 ## Constraints
 
-- **Security / secrets handling:** Documents never leave the machine and are never committed (`.gitignore` + pre-commit hook). `errors.log` masks the values it reports. No secrets are needed.
-- **Access control (who can do what):** Whoever can read the local folders; the tool adds no access control of its own.
-- **Cost limits:** None (no paid services).
-- **Compliance:** see [compliance.yml](../compliance.yml).
-- **Other (performance, UI…):** Command-line only. Detection must be deterministic and explainable (rules in `config/sensitive_fields.yaml`).
+- **Security / secrets handling:** see [security-rules.md](security-rules.md). The gateway stores no keys; logs have no content.
+- **Access control (who can do what):** the gateway listens only on this computer by default. It has no password: do not publish its port.
+- **Cost limits:** none of its own; the LLM is paid with the user's key.
+- **Compliance:** see [compliance.yml](../compliance.yml)
+- **Architecture profile:** see [architecture.yml](../architecture.yml)
 
 ## Decisions
 
@@ -30,6 +30,11 @@ Record significant technical decisions here (newest first).
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-24 | The rule "no model and no network" now covers detection by default, not the whole project | The owner asked for an LLM prefilter with Presidio and GLiNER. GLiNER is optional and local; only the gateway talks to the LLM provider. |
+| 2026-12-24 | The gateway passes on the key of each program instead of having its own | Nothing to steal or to spend if somebody reaches the port, and no password to manage. |
+| 2026-12-24 | In LLM requests each written form has its own label | Restoring `Martínez` as `Laura Martínez` could point a tool at the wrong person. |
+| 2026-12-24 | PyMuPDF only in the `documents` extra | It is AGPL: whoever uses only the prefilter does not install it. |
+| 2026-12-24 | No streaming in the first version | A label can arrive cut in two; an error is safer than a half-restored answer. |
 | 2026-11-12 | Classify spreadsheet columns by content when the header is unknown | Real exports often have unhelpful headers ("Ref", "Código"). |
 | 2026-11-12 | Word lists of frequent first names/surnames + "same person" rule for label reuse | Detect names without titles while keeping one label per person and not merging people who share a surname. |
 | 2026-11-12 | Two-step pipeline: `anonymize.py` → `staging/` → `verify.py` → `anonymized/` | Nothing reaches the output folder unless an independent check (re-detection, cross-check with the original, metadata) passes. |

@@ -1,7 +1,7 @@
-"""Unit tests for the rule-based detection in pii.py (sensitive_fields.yaml)."""
+"""Unit tests for the rule-based detection in pii.py (rules.yaml)."""
 import pytest
 
-from anonymizer import pii
+from offline_anonymizer import pii
 
 RULES = pii.load_rules()
 
@@ -24,7 +24,7 @@ def kinds(text, known=None):
     ("tarjeta 4111 1111 1111 1111", "TARJETA", "4111 1111 1111 1111"),
     ("móvil 654 321 987", "TELEFONO", "654 321 987"),
     ("tel. +34 912 345 678", "TELEFONO", "+34 912 345 678"),
-    ("escribe a laura@gmail.com", "EMAIL", "laura@gmail.com"),
+    ("escribe a laura@example.com", "EMAIL", "laura@example.com"),
     ("web www.ejemplo.es", "URL", "www.ejemplo.es"),
     ("perfil @cfernandez_dev", "USUARIO", "@cfernandez_dev"),
     ("IP 192.168.10.45", "IP", "192.168.10.45"),
@@ -189,13 +189,13 @@ def test_header_classification(header, kind):
 
 
 def test_content_classification():
-    assert pii.classify_by_content(["12345678Z", "87654321X", "Y2345678W"], RULES) in {"DNI", "NIE"}
+    assert pii.classify_by_content(["12345678Z", "87654321A", "Y2345678W"], RULES) in {"DNI", "NIE"}
     assert pii.classify_by_content(["Laura Martínez Gómez", "Carlos Fernández López"], RULES) == "PERSONA"
     assert pii.classify_by_content(["Cerrada", "Abierta", "Pendiente"], RULES) is None
 
 
 def test_disabled_types(tmp_path):
-    config = pii.CONFIG_PATH.read_text(encoding="utf-8").replace(
+    config = pii.RULES_PATH.read_text(encoding="utf-8").replace(
         "disabled_types: []", "disabled_types: [FECHA, IMPORTE]")
     path = tmp_path / "rules.yaml"
     path.write_text(config, encoding="utf-8")

@@ -13,6 +13,11 @@ Entry format:
 
 ---
 
+## 2026-12-24 — LLM prefilter, Presidio, GLiNER, dictionary
+**Done:** `Prefilter` (library) and `gateway` (local server) hide personal data before an LLM call and restore it in the answer. Detection now merges the rules, Presidio, the user's dictionary and, optionally, GLiNER, for LLMs and documents. The package moved to `src/offline_anonymizer/` with the command `offline-anonymizer` (instead of `python run.py`) and uv. Repository aligned with new-repo-template: security gate, governance-bot, runbooks, `architecture.yml`. Fixed: two people joined by "y" were taken for one name and part of the second stayed visible; detection took quadratic time in long texts.
+**Verified:** ruff and the whole test suite on Python 3.12 (Raspberry Pi 4), and a real gateway process with a fake local model.
+**Next / open questions:** streaming and OpenAI's Responses API. Confirm client/controller in `compliance.yml`.
+
 ## 2026-11-12 — Repository layout reorganized
 **Done:** Committed pending job-title false-positive fixes ("a cargo de", "puesto de trabajo") first. Then moved the code into the `anonymizer/` package (`anonymize`, `verify`, `pipeline` (was `run_pipeline.py`), `pii`, `formats`), the rules to `config/sensitive_fields.yaml`, the sample generator to `tools/`, and the local documents to `data/` (`input/`, `staging/`, `anonymized/`, `errors.log`). New single entry point `run.py` (`pipeline`, `anonymize`, `verify`, `generate`); the pipeline runs each step through it as a separate process. Updated `.gitignore` (`data/`, legacy root folders still ignored), pre-commit hook (blocks `data/` too), ruff exclude, `compliance.yml` evaluation globs, tests, README, AGENTS.md and docs. No change to detection or output format.
 **Verified:** `bash scripts/check.sh` → ruff OK, 121 tests passed. `python run.py pipeline --generate` in a temp folder → 9/9 anonymized and verified.

@@ -1,7 +1,6 @@
 """Anonymize the files in data/input/ and write the results to data/staging/.
 
-Detection is 100% local and rule-based (see sensitive_fields.yaml and pii.py):
-no LLM, no ML model, no network calls, no external services.
+Detection is 100% local (see pii.py): no LLM, no network calls, no external services.
 
 PDF:        sensitive text is removed for real through redaction (the original
             text no longer exists in the file) and replaced with labels such as
@@ -21,8 +20,8 @@ Files in staging/ must then be checked with the verify step, which moves them to
 anonymized/ only if no sensitive data is left.
 
 Usage:
-    python run.py anonymize                  # data/input/ -> data/staging/
-    python run.py anonymize -i other/ -o out/
+    offline-anonymizer anonymize                  # data/input/ -> data/staging/
+    offline-anonymizer anonymize -i other/ -o out/
 """
 from __future__ import annotations
 
@@ -37,7 +36,9 @@ from openpyxl import Workbook
 from openpyxl.packaging.custom import CustomPropertyList
 from openpyxl.worksheet.header_footer import HeaderFooter
 
-from anonymizer.formats import (
+from offline_anonymizer.dictionary import Dictionary, add_options
+from offline_anonymizer.documents.formats import (
+    DATA_DIR,
     PDF_EXT,
     TABLE_EXT,
     TEXT_EXT,
@@ -47,9 +48,8 @@ from anonymizer.formats import (
     read_text,
     save_table,
 )
-from anonymizer.pii import (
-    BASE_DIR,
-    DATA_DIR,
+from offline_anonymizer.names import NameFinder
+from offline_anonymizer.pii import (
     Labeler,
     Match,
     Rules,
@@ -285,9 +285,14 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-i", "--input", type=Path, default=DATA_DIR / "input")
     ap.add_argument("-o", "--output", type=Path, default=DATA_DIR / "staging")
+    add_options(ap)
+    ap.add_argument("--names", action="store_true",
+                    help="also look for names with GLiNER (run `offline-anonymizer download-model` first)")
     args = ap.parse_args(argv)
 
-    rules = load_rules()
+    rules = load_rules(dictionary=Dictionary.load(args.dictionary))
+    if args.names:
+        rules.detectors.append(NameFinder().find)
     files = sorted(f for f in args.input.iterdir() if f.is_file() and not is_ignored(f)) \
         if args.input.is_dir() else []
     if not files:
@@ -308,11 +313,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR   {src.name}: {type(exc).__name__}: {exc}")
             continue
         detail = ", ".join(f"{k}: {n}" for k, n in sorted(summary.items()))
-        shown = dst.relative_to(BASE_DIR) if dst.is_relative_to(BASE_DIR) else dst
+        shown = dst.relative_to(Path.cwd()) if dst.is_relative_to(Path.cwd()) else dst
         print(f"{src.name} -> {shown}  ({sum(summary.values())} items redacted; {detail})")
         for w in warnings:
             print(f"  WARNING: {w}")
-    print("Next step: python run.py verify")
+    print("Next step: offline-anonymizer verify")
     return 1 if failed else 0
 
 

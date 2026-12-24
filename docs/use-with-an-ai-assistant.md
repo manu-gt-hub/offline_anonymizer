@@ -74,7 +74,7 @@ uv run --no-sync offline-anonymizer pipeline -i "/path/to/contract.pdf"
 
 | It prints | Do |
 |---|---|
-| `Result: OK` | Give the person the path after `OK`, in `data/anonymized/`. |
+| `Result: OK` | Give the person the path after `OK`, in `data/anonymized/`. Results of earlier runs stay there: if you repeat a file, say which one is the good one. |
 | `FAIL` | Something was still visible, so the file was not released. The reasons are masked (`'Ja****iz'`). Often it is a word to add to `hide` or `ignore` in the dictionary: ask the person, and run it again. |
 | `SKIPPED` | Unsupported format: export it to PDF. |
 | `ERROR` | It could not be read: a password, or a damaged file. The person has to remove the password. |

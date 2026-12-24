@@ -104,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     if not anonymized and not any(args.staging.glob("*")):
         print("\nResult: FAILED - nothing was anonymized, verification not run.")
         if not errored:
-            print(f"Put the documents to anonymize in {args.input} and run again.")
+            print(f"Check that {args.input} exists and has a supported format, and run again.")
         return 1
 
     step += 1

@@ -136,7 +136,7 @@ class Prefilter:
         labels: dict[tuple[str, str], str] = {}
         numbers: Counter = Counter()
 
-        def label_for(match) -> str:
+        def label_for(match, written: str) -> str:
             # Unlike in documents, "Martínez" and "Laura Martínez" get different labels: they
             # could be two people, and each one has to come back exactly as it was written.
             key = (match.kind, match.key if match.main else normalize(match.value))
@@ -147,7 +147,7 @@ class Prefilter:
                     if label not in taken:
                         break
                 labels[key] = label
-                mapping[label] = match.main or match.value
+                mapping[label] = match.main or written
             return labels[key]
 
         done: dict[str, Any] = {}
@@ -158,7 +158,7 @@ class Prefilter:
                 out = text
                 matches = detect(text, self.rules, known)
                 # Labels are numbered in reading order, and replaced from the end
-                for m, label in reversed([(m, label_for(m)) for m in matches]):
+                for m, label in reversed([(m, label_for(m, text[m.start:m.end])) for m in matches]):
                     out = out[:m.start] + label + out[m.end:]
                 done[text] = out
             return value if done[text] == text else done[text]

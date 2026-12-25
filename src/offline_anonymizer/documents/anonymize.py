@@ -61,6 +61,7 @@ from offline_anonymizer.pii import (
     name_part_columns,
     normalize,
     pdf_page_text,
+    pdf_structure,
     sensitive_columns,
 )
 
@@ -123,13 +124,6 @@ def _scrub_pdf(doc: pymupdf.Document, remove_images: bool):
     doc.set_metadata({})
     doc.del_xml_metadata()
     doc.set_toc([])  # bookmark titles may contain names
-    # The accessibility tree of a tagged PDF repeats the text, and programs keep notes of their own
-    for key in ("StructTreeRoot", "MarkInfo", "PieceInfo"):
-        doc.xref_set_key(doc.pdf_catalog(), key, "null")
-    for n, layer in enumerate(doc.get_ocgs(), start=1):
-        doc.xref_set_key(layer, "Name", f"(Layer {n})")
-    for page in doc:
-        doc.xref_set_key(page.xref, "PieceInfo", "null")
     for xref in range(1, doc.xref_length()):
         if doc.xref_is_stream(xref) and doc.xref_get_key(xref, "Subtype")[1] != "/Image":
             stream = doc.xref_stream(xref)
@@ -137,8 +131,29 @@ def _scrub_pdf(doc: pymupdf.Document, remove_images: bool):
                 doc.update_stream(xref, MARKED_CONTENT.sub(rb"\1 BMC", stream))
 
 
+def _only_what_is_seen(doc: pymupdf.Document) -> pymupdf.Document:
+    """The document without the text that a reader does not show but the file keeps: cropped or
+    out of the page. Layers are dissolved: their text stays in the page, also if it was turned
+    off, so it is read and anonymized like the rest."""
+    for n, layer in enumerate(doc.get_ocgs(), start=1):
+        doc.xref_set_key(layer, "Name", f"(Layer {n})")
+    doc.xref_set_key(doc.pdf_catalog(), "OCProperties", "null")
+    seen = pymupdf.open("pdf", doc.tobytes())  # opened again: the layers are read only once
+    doc.close()
+    for page in seen:
+        page.clip_to_rect(page.rect)
+    return seen
+
+
+def _drop_unknown_entries(doc: pymupdf.Document) -> None:
+    for xref, allowed in pdf_structure(doc):
+        kept = [f"/{key} {doc.xref_get_key(xref, key)[1]}"
+                for key in doc.xref_get_keys(xref) if key in allowed]
+        doc.update_object(xref, f"<<{' '.join(kept)}>>")
+
+
 def anonymize_pdf(src: Path, dst: Path, rules: Rules) -> tuple[Counter, list[str]]:
-    doc = pymupdf.open(src)
+    doc = _only_what_is_seen(pymupdf.open(src))
     pages = [pdf_page_text(p) for p in doc]
     warnings = []
     for n, page in enumerate(doc, start=1):
@@ -167,6 +182,7 @@ def anonymize_pdf(src: Path, dst: Path, rules: Rules) -> tuple[Counter, list[str
                 _draw_label(page, r, label if i == 0 else None)
 
     _scrub_pdf(doc, rules.pdf_remove_images)
+    _drop_unknown_entries(doc)
     # garbage=4 + clean drop unused objects (e.g. old text streams) from the file.
     doc.save(dst, garbage=4, deflate=True, clean=True)
     doc.close()

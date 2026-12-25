@@ -82,8 +82,27 @@ def _expand(template: str, defs: dict[str, str]) -> str:
     raise ValueError(f"Placeholder recursion too deep in: {template[:80]}")
 
 
+def compose(value) -> str:
+    """With each accent in the same character as its letter (NFC), as the rules are written.
+    Macs and some PDFs write "í" as two characters: they look the same and match nothing."""
+    return unicodedata.normalize("NFC", str(value))
+
+
+def _compose_with_positions(text: str) -> tuple[str, list[tuple[int, int]]]:
+    """`text` composed, and where each of the new characters was in `text`."""
+    parts, positions, start = [], [], 0
+    for end in range(1, len(text) + 1):
+        if end < len(text) and unicodedata.combining(text[end]):
+            continue
+        part = compose(text[start:end])
+        parts.append(part)
+        positions += [(start, end)] * len(part)
+        start = end
+    return "".join(parts), positions
+
+
 def normalize(value) -> str:
-    return re.sub(r"\s+", " ", str(value)).strip().upper()
+    return re.sub(r"\s+", " ", compose(value)).strip().upper()
 
 
 def strip_accents(value) -> str:
@@ -157,7 +176,18 @@ def load_rules(path: Path = RULES_PATH, *, dictionary: Dictionary | None = None,
 # Detection
 # ---------------------------------------------------------------------------
 def detect(text: str, rules: Rules, known: list[Known] | None = None) -> list[Match]:
-    """Return non-overlapping sensitive spans found in `text`."""
+    """Return non-overlapping sensitive spans found in `text`. The positions are those of `text`;
+    the values are composed (see `compose`)."""
+    if unicodedata.is_normalized("NFC", text):
+        return _detect(text, rules, known)
+    composed, positions = _compose_with_positions(text)
+    matches = _detect(composed, rules, known)
+    for m in matches:
+        m.start, m.end = positions[m.start][0], positions[m.end - 1][1]
+    return matches
+
+
+def _detect(text: str, rules: Rules, known: list[Known] | None) -> list[Match]:
     candidates: list[Match] = []
     # Known values (already detected elsewhere in the file) take the best
     # priority of their type and go first, so on ties they win (stable sort):
@@ -260,7 +290,7 @@ def _name_tokens(value: str) -> tuple[set[str], list[str]]:
     """(name words, initials) of a person mention: 'M. J. Sánchez' ->
     ({'SÁNCHEZ'}, ['M', 'J'])."""
     names, initials = set(), []
-    for tok in re.findall(r"[^\W\d_]+\.?", str(value).upper()):
+    for tok in re.findall(r"[^\W\d_]+\.?", compose(value).upper()):
         word = tok.rstrip(".")
         if len(word) == 1:
             initials.append(word)
@@ -298,7 +328,7 @@ def build_known(matches: list[Match], rules: Rules) -> list[Known]:
         full = r"(?<!\w)" + r"\s+".join(map(re.escape, tokens)) + r"(?!\w)"
         known.setdefault((m.kind, m.key), Known(re.compile(full, re.IGNORECASE), m.kind, key))
         if m.kind == "PERSONA":
-            for part in str(m.value).split():
+            for part in compose(m.value).split():
                 if len(part) >= rules.name_part_min_length and part[0].isupper():
                     # Case-sensitive: only capitalized mentions of the name/surname
                     # ("Laura") and its all-caps form ("LAURA", signatures/headers).
@@ -378,6 +408,20 @@ def pdf_page_text(page):
             parts.append(txt)
             pos += len(txt) + 1
     return " ".join(parts), words
+
+
+# Entries of a PDF that say how to show it. The others can keep names: page labels, destinations
+# of links, bookmarks, notes of programs...
+_CATALOG = {"Type", "Pages", "Version", "PageLayout", "PageMode"}
+_PAGES = {"Type", "Parent", "Kids", "Count", "Resources", "MediaBox", "CropBox", "Rotate"}
+_PAGE = {"Type", "Parent", "Contents", "Resources", "MediaBox", "CropBox", "Rotate", "UserUnit", "Group"}
+
+
+def pdf_structure(doc) -> list[tuple[int, set[str]]]:
+    """(xref, entries it may have) of the catalog, the page tree and every page."""
+    tree = [(xref, _PAGES) for xref in range(1, doc.xref_length())
+            if doc.xref_get_key(xref, "Type")[1] == "/Pages"]
+    return [(doc.pdf_catalog(), _CATALOG), *tree, *[(page.xref, _PAGE) for page in doc]]
 
 
 def is_image_only_page(page) -> bool:

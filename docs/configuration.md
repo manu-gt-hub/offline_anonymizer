@@ -1,6 +1,6 @@
 # Configuration reference
 
-All detection rules live in [`rules.yaml`](../src/offline_documents/rules.yaml). `documents/anonymize.py` and `documents/verify.py` load the same file through `pii.load_rules()`, so whatever is anonymized is also what is verified.
+All detection rules live in [`rules.yaml`](../src/offline_anonymizer/rules.yaml). `documents/anonymize.py` and `documents/verify.py` load the same file through `pii.load_rules()`, so whatever is anonymized is also what is verified.
 
 ## Top-level options
 

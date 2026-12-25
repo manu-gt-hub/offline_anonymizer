@@ -13,11 +13,17 @@
 | Metadata removed (info dict, XMP / document properties, custom properties) | ✓ | ✓ | |
 | No annotations, form fields, links, embedded files, bookmarks | ✓ | | |
 | No comments, hyperlinks, images, headers/footers | | ✓ | |
-| No accessibility tree, hidden replacement text, program notes or layer names | ✓ | | |
+| No accessibility tree, hidden replacement text or layers | ✓ | | |
+| No text outside the visible page (cropped or beyond its edges) | ✓ | | |
+| Nothing but what is needed to show the pages: no page labels, named destinations or entries of other programs | ✓ | | |
 | Nothing but cells inside the file: no charts, macros, pivot tables, drop-down lists, filters, conditional formats or defined names, and no text in number formats | | ✓ | |
 | No images (if `pdf.remove_images`) and no scanned image-only pages | ✓ | | |
 
 The original is found in `--source` (default `data/input/`) by name (`x.xls` or `x.xlsm` in `input/` matches `x.xlsx` in `staging/`). If it is missing, the cross-check is skipped and the console says so; the other checks still run.
+
+**Layers of a PDF are dissolved.** The text of a layer that was turned off is anonymized like the rest, and it becomes visible in the result.
+
+**Text files and CSV** are read in UTF-8, UTF-16, UTF-32 (with their mark) or Windows-1252, and always written in UTF-8. A file with null bytes and no mark is not read as text: it is skipped, never released.
 
 A file that cannot be opened or raises an error during verification fails: it is never released.
 

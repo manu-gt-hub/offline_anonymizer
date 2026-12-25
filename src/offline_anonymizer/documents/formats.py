@@ -13,6 +13,7 @@ written back as a new .xlsx with its cells only: see `cells_only`.
 """
 from __future__ import annotations
 
+import codecs
 import copy
 import csv
 import datetime as dt
@@ -31,6 +32,9 @@ CSV_EXT = {".csv"}
 TEXT_EXT = {".txt", ".md"}
 TABLE_EXT = WORKBOOK_EXT | LEGACY_EXCEL_EXT | CSV_EXT
 SUPPORTED_EXT = PDF_EXT | TABLE_EXT | TEXT_EXT
+# First bytes of a text in UTF-16 or UTF-32. UTF-32 goes first: its mark starts like the other one
+MARKS = ((codecs.BOM_UTF32_LE, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32"),
+         (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16"))
 # Working folders, under the folder the command is run from
 DATA_DIR = Path.cwd() / "data"
 
@@ -60,8 +64,14 @@ def source_for(staged: Path, source_dir: Path) -> Path | None:
 # Text
 # ---------------------------------------------------------------------------
 def read_text(path: Path) -> tuple[str, str]:
-    """(content, encoding). Tries UTF-8 first, then Windows-1252 (Spanish Excel CSVs)."""
+    """(content, encoding). UTF-16 and UTF-32 by their mark, then UTF-8, then Windows-1252
+    (Spanish Excel CSVs), which accepts almost any bytes: what is not text must stop before it."""
     raw = path.read_bytes()
+    for mark, encoding in MARKS:
+        if raw.startswith(mark):
+            return raw.decode(encoding), encoding
+    if b"\0" in raw:
+        raise ValueError("not a text file, or its encoding is unknown: save it as UTF-8")
     for encoding in ("utf-8-sig", "cp1252", "latin-1"):
         try:
             return raw.decode(encoding), encoding

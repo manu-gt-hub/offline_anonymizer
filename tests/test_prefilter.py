@@ -179,3 +179,21 @@ def test_what_was_sent_does_not_change_as_the_conversation_grows(prefilter):
     two = [*one, {"role": "assistant", "content": "ok"}, {"role": "user", "content": "y a eva@example.com"}]
     a, b = (prefilter.hide_request({"messages": m, "system": "S"}).data for m in (one, two))
     assert a["messages"][0] == b["messages"][0] and a["system"] == b["system"]
+
+
+def test_accents_written_apart_are_hidden_and_come_back_as_written(prefilter):
+    """As a Mac writes them: "í" is an "i" and an accent, two characters."""
+    import unicodedata
+    text = unicodedata.normalize("NFD", f"Mañana viene Lucía Martínez Gómez, DNI {DNI}. Avisa a Lucía, ¿sí?")
+    hidden = prefilter.hide(text)
+    assert hidden.data == unicodedata.normalize(
+        "NFD", "Mañana viene [PERSONA_1], DNI [DNI_1]. Avisa a [PERSONA_2], ¿sí?")
+    assert hidden.restore(hidden.data) == text
+
+
+def test_the_dictionary_with_accents_written_apart():
+    import unicodedata
+    apart = unicodedata.normalize("NFD", "Fénix")
+    for word, text in ((apart, "Fénix"), ("Fénix", apart), (apart, apart)):
+        entry = [{"type": "PROYECTO", "words": [word]}]
+        assert Prefilter(Dictionary(entry)).hide(f"Sobre {text}").data == "Sobre [PROYECTO_1]"

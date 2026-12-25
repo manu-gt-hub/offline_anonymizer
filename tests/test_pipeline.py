@@ -275,3 +275,100 @@ def test_no_name_is_left_in_the_hidden_text_of_a_pdf(tmp_path):
         for xref in range(1, doc.xref_length()):
             assert "Laura" not in doc.xref_object(xref)
             assert b"Laura" not in (doc.xref_stream(xref) or b"")
+
+
+def _outside_the_page(doc, page):
+    page.insert_text((50, 2000), NAME)
+
+
+def _cropped(doc, page):
+    page.insert_text((50, 400), NAME)
+    page.set_cropbox((0, 0, 500, 200))
+
+
+def _layer_turned_off(doc, page):
+    page.insert_text((50, 120), NAME, oc=doc.add_ocg("Notas", on=False))
+
+
+def _page_label(doc, page):
+    doc.set_page_labels([{"startpage": 0, "prefix": "Laura ", "style": "D", "firstpagenum": 1}])
+
+
+def _destination(doc, page):
+    names = doc.get_new_xref()
+    doc.update_object(names, f"<</Laura#20Ruiz [{page.xref} 0 R /Fit]>>")
+    doc.xref_set_key(doc.pdf_catalog(), "Dests", f"{names} 0 R")
+
+
+def _own_entries(doc, page):
+    doc.xref_set_key(doc.pdf_catalog(), "Nota", "(Laura)")
+    doc.xref_set_key(page.xref, "Autora", "(Laura)")
+
+
+@pytest.mark.parametrize("hide_in", [_outside_the_page, _cropped, _layer_turned_off, _page_label,
+                                     _destination, _own_entries])
+def test_nothing_is_left_where_a_pdf_does_not_show_it(tmp_path, hide_in):
+    import pymupdf
+    src, dst = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((50, 80), "Turno de tarde")
+        hide_in(doc, page)
+        size = tuple(page.rect)
+        doc.save(src)
+    assert verify.verify_file(src, None, RULES)
+
+    anonymize.anonymize_file(src, dst, RULES)
+    assert verify.verify_file(dst, src, RULES) == []
+    with pymupdf.open(dst) as doc:
+        assert tuple(doc[0].rect) == size and "de tarde" in doc[0].get_text()
+        everything = [doc.xref_object(x) for x in range(1, doc.xref_length())]
+        everything += [(doc.xref_stream(x) or b"").decode("latin-1") for x in range(1, doc.xref_length())]
+        everything.append(doc[0].get_text(clip=pymupdf.INFINITE_RECT()))
+    assert not [text for text in everything if "Laura" in text or "4c61757261" in text.lower()]
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-32", "utf-8-sig", "cp1252"])
+@pytest.mark.parametrize("name, text", [("a.txt", f"Firma Dña. {NAME}, DNI 12345678Z\n"),
+                                        ("a.csv", f"Empleado;Horas\n{NAME};5\nPedro Ruiz;7\n")])
+def test_text_in_any_encoding(tmp_path, name, text, encoding):
+    src, dst = tmp_path / name, tmp_path / f"out_{name}"
+    src.write_bytes(text.encode(encoding))
+    assert verify.verify_file(src, None, RULES)
+    anonymize.anonymize_file(src, dst, RULES)
+    assert verify.verify_file(dst, src, RULES) == []
+    out = dst.read_text(encoding="utf-8")
+    assert "[PERSONA_1]" in out and "Laura" not in out and "12345678Z" not in out
+
+
+@pytest.mark.parametrize("content", ["DNI 12345678Z".encode("utf-16-le"), b"DNI\x00\x01\x02"])
+def test_what_is_not_text_is_never_released(tmp_path, content):
+    (tmp_path / "input").mkdir()
+    (tmp_path / "input" / "a.txt").write_bytes(content)
+    result, dirs = _run_pipeline(tmp_path)
+    assert result.returncode == 1 and not list(dirs["anonymized"].glob("*"))
+    with pytest.raises(ValueError):
+        verify.verify_file(dirs["input"] / "a.txt", None, RULES)
+
+
+def test_accents_written_apart(tmp_path):
+    """As a Mac writes them: "í" is an "i" and an accent, two characters."""
+    import unicodedata
+
+    from openpyxl import Workbook
+    apart = unicodedata.normalize("NFD", NAME)
+    assert apart != NAME
+    wb = Workbook()
+    for row in (["Empleado", "Nota"], [apart, 5], ["Pedro Ruiz", "Avisar a Martínez"]):
+        wb.active.append(row)
+    wb.save(tmp_path / "a.xlsx")
+    (tmp_path / "a.txt").write_text(f"Firma {apart}. Lo revisa Martínez.", encoding="utf-8")
+    for name in ("a.xlsx", "a.txt"):
+        src, dst = tmp_path / name, tmp_path / f"out_{name}"
+        assert verify.verify_file(src, None, RULES)
+        anonymize.anonymize_file(src, dst, RULES)
+        assert verify.verify_file(dst, src, RULES) == []
+    assert (tmp_path / "out_a.txt").read_text(encoding="utf-8") == "Firma [PERSONA_1]. Lo revisa [PERSONA_1]."
+    for file in (f"Contrato {apart}.pdf", f"contrato_{apart.lower().replace(' ', '_')}.pdf"):
+        out = unicodedata.normalize("NFC", verify.released_name(file, RULES, tmp_path)).lower()
+        assert "persona" in out and "mart" not in out

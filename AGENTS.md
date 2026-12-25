@@ -43,6 +43,7 @@ If [compliance.yml](compliance.yml) or [architecture.yml](architecture.yml) stil
 src/offline_anonymizer/
   pii.py                  detection engine: merges every source and resolves overlaps
   rules.yaml              patterns, word lists, spreadsheet keywords, options
+  characters.py           accents written apart and invisible characters
   presidio.py             Presidio's recognizers (format + control digits)
   dictionary.py           the user's own words: always hidden, or never
   names.py                GLiNER, a local model for names (optional)
@@ -68,6 +69,7 @@ scripts/security_check.py secrets, personal data, vulnerable dependencies, insec
 .githooks/                pre-commit (security gate + check.sh), pre-push (security gate), commit-msg (Conventional Commits)
 .github/workflows/ci.yml  runs scripts/check.sh on push and PR
 .github/workflows/security.yml                security gate + git history on push and PR
+.github/workflows/names.yml                   GLiNER's tests with the real model, when something that affects them changes
 .github/workflows/governance.yml              governance-bot on every PR and weekly: law, architecture, published vulnerabilities
 ```
 

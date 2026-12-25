@@ -36,6 +36,7 @@ sequenceDiagram
 | Component | Responsibility |
 |---|---|
 | `pii.py` | Loads the rules, merges what the four sources find, resolves overlaps (dictionary first, then the order of `rules.yaml`, then the longest) and searches for a name found once in the rest of the text. |
+| `characters.py` | Reads a text without the differences nobody sees: accents written apart and invisible characters. |
 | `presidio.py` | Presidio's pattern recognizers, without its language models. |
 | `dictionary.py` | The user's words to hide or to ignore. |
 | `names.py` | GLiNER with ONNX Runtime, without PyTorch. |

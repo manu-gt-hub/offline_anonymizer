@@ -372,3 +372,71 @@ def test_accents_written_apart(tmp_path):
     for file in (f"Contrato {apart}.pdf", f"contrato_{apart.lower().replace(' ', '_')}.pdf"):
         out = unicodedata.normalize("NFC", verify.released_name(file, RULES, tmp_path)).lower()
         assert "persona" in out and "mart" not in out
+
+
+@pytest.mark.parametrize("first, second", [
+    ("La trabajadora Laura Mar-", "tínez Gómez cobra el lunes"),
+    ("La trabajadora LAURA MAR-", "TÍNEZ GÓMEZ cobra el lunes"),
+    ("La trabajadora Laura Mar\u00ad", "tínez Gómez cobra el lunes"),
+    ("La trabajadora Laura Martínez-", "Gómez cobra el lunes"),
+    ("Lo firma Pedro", "Sánchez-Gómez y cobra el lunes"),
+])
+def test_a_name_split_between_two_lines_of_a_pdf(tmp_path, first, second):
+    import pymupdf
+    src, dst = tmp_path / "a.pdf", tmp_path / "b.pdf"
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((50, 80), first)
+        page.insert_text((50, 95), second)
+        page.insert_text((50, 110), "Un acuerdo socio-")
+        page.insert_text((50, 125), "laboral de la empresa.")
+        doc.save(src)
+    assert verify.verify_file(src, None, RULES)
+    anonymize.anonymize_file(src, dst, RULES)
+    assert verify.verify_file(dst, src, RULES) == []
+    with pymupdf.open(dst) as doc:
+        text = doc[0].get_text().lower()
+    for word in ("laura", "pedro", "mar", "tínez", "sánchez", "gómez"):
+        assert word not in text
+    assert "cobra el lunes" in text and "socio" in text and "laboral de la empresa" in text
+
+
+FIRST = [["Producto", "Unidades"], ["Tornillos", 5], ["Tuercas", 7]]
+
+
+@pytest.mark.parametrize("ext", ["xlsx", "csv"])
+@pytest.mark.parametrize("rows", [
+    [*FIRST, [], ["Empleado", "Turno"], ["Zuriñe Etxeandia", "tarde"]],
+    [*FIRST, [], ["Personal del almacén"], ["Persona afectada", "Turno"], ["Zuriñe Etxeandia", "tarde"]],
+    [*FIRST, ["Nombre", "Puesto"], ["Zuriñe Etxeandia", "tarde"]],
+    [*FIRST, [], ["Nombre", "Apellidos"], ["Zuriñe", "Etxeandia"]],
+    # What the first table hides stays hidden, whatever comes after
+    [["Empleado", "Turno"], ["Ana Ruiz", "tarde"], [], ["Zuriñe Etxeandia", "Cliente"],
+     ["Oihane Goikoetxea", "x"]],
+    [["Empleado", "Turno"], ["Ana Ruiz", "tarde"], [], ["Producto", "Contacto"],
+     ["Tuercas", "Zuriñe Etxeandia"]],
+], ids=["gap", "title", "no gap", "name in two columns", "a row like a header", "after a list of people"])
+def test_several_tables_in_one_sheet(tmp_path, rows, ext):
+    import csv
+
+    import openpyxl
+    src, dst = tmp_path / f"a.{ext}", tmp_path / f"b.{ext}"
+    if ext == "csv":
+        with src.open("w", encoding="utf-8", newline="") as f:
+            csv.writer(f).writerows([r + [""] * (2 - len(r)) for r in rows])
+    else:
+        wb = openpyxl.Workbook()
+        for row in rows:
+            wb.active.append(row)
+        wb.save(src)
+    assert verify.verify_file(src, None, RULES)
+    anonymize.anonymize_file(src, dst, RULES)
+    assert verify.verify_file(dst, src, RULES) == []
+    if ext == "csv":
+        out = dst.read_text(encoding="utf-8")
+    else:
+        out = str(list(openpyxl.load_workbook(dst).active.values))
+    for word in ("Zuriñe", "Etxeandia", "Oihane", "Goikoetxea", "Ana", "Ruiz"):
+        assert word not in out
+    if rows[0] == FIRST[0]:
+        assert "Tornillos" in out and "Tuercas" in out

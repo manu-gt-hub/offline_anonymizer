@@ -13,6 +13,11 @@ Entry format:
 
 ---
 
+## 2026-12-25 — Split words, second tables, invisible characters and GLiNER
+**Done:** (1) a name split by a hyphen between two lines of a PDF, (2) a second table in the same sheet (`pii.Layout`) and (3) invisible characters inside a value (`characters.py`) are now detected, in documents and, the last one, also before an LLM. Surnames joined by a hyphen ("Sánchez-Gómez") are hidden whole: the second one was left. New workflow `names.yml`: GLiNER's tests with the real model and invented names.
+**Verified:** in CI, 245 passed and 4 skipped on Ubuntu and on Windows (the 4 need GLiNER), and GLiNER's 5 tests passed in `names.yml`: it hid the 20 words of the invented names and took "La base de datos" for a company. Not tested with real documents.
+**Next / open questions:** in a PDF with several columns, a word split at the end of a column is not joined.
+
 ## 2026-12-25 — Files released with their data inside
 **Done:** three cases that `anonymize` did not touch and `verify` did not see. (1) Texts in UTF-16 were read as Windows-1252: now they are read by their mark. (2) Accents written as two characters, as Macs do, matched no rule, in documents and in the LLM prefilter: `pii.detect` composes the text first and returns the positions of the original. (3) PDF: text cropped, beyond the edges of the page or in a layer turned off, page labels, named destinations and entries of other programs. Broken links to `rules.yaml` corrected.
 **Verified:** the whole test suite in CI, on Ubuntu and Windows: 217 passed, 1 skipped on each, with a test for each case. Not run on the Raspberry Pi, which did not answer.

@@ -197,3 +197,18 @@ def test_the_dictionary_with_accents_written_apart():
     for word, text in ((apart, "Fénix"), ("Fénix", apart), (apart, apart)):
         entry = [{"type": "PROYECTO", "words": [word]}]
         assert Prefilter(Dictionary(entry)).hide(f"Sobre {text}").data == "Sobre [PROYECTO_1]"
+
+
+@pytest.mark.parametrize("invisible", ["\u200b", "\u00ad", "\u2060", "\ufeff", "\u200e"])
+def test_invisible_characters_do_not_hide_a_value(prefilter, invisible):
+    text = (f"DNI 1234{invisible}5678Z, correo laura@exam{invisible}ple.com, "
+            f"firma Laura Mar{invisible}tínez y la revisa Pedro{invisible}Sánchez.")
+    hidden = prefilter.hide(text)
+    for value in ("1234", "5678Z", "laura", "ple.com", "Laura", "tínez", "Pedro", "Sánchez"):
+        assert value not in hidden.data
+    assert hidden.restore(hidden.data) == text
+
+
+def test_an_emoji_made_of_several_is_left_alone(prefilter):
+    text = "Enhorabuena \U0001f469\u200d\U0001f4bb\ufe0f al equipo"
+    assert prefilter.hide(text).data == text

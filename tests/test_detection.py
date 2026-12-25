@@ -207,3 +207,11 @@ def test_disabled_types(tmp_path):
 def test_mask_does_not_reveal_value():
     assert pii.mask("12345678Z") == "12*****8Z"
     assert pii.mask("35") == "**"
+
+
+@pytest.mark.parametrize("text", ["Lo firma Pedro Sánchez-Gómez hoy.", "Lo firma Arturo Pérez-Etxeandia hoy.",
+                                  "Lo firma PEDRO SÁNCHEZ-GÓMEZ hoy.", "Lo firma J. Ortega-Etxeandia hoy.",
+                                  "Lo firma Zuriñe Ortega-Etxeandia hoy."])
+def test_surnames_joined_by_a_hyphen_are_hidden_whole(text):
+    rules = pii.load_rules()
+    assert pii.anonymize_text(text, rules, [], pii.Labeler()) == "Lo firma [PERSONA_1] hoy."

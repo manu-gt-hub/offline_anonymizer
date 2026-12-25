@@ -22,17 +22,19 @@ def readings(text: str) -> list[tuple[str, list[tuple[int, int]] | None]]:
     place). There are two if it has invisible characters: they can be inside a word
     ("Mar|tínez") or be all that separates two ("Laura|Martínez")."""
     if INVISIBLE.search(text):
-        return [_reading(text, keep) for keep in (False, True)]
-    return [(text, None) if unicodedata.is_normalized("NFC", text) else _reading(text, True)]
+        return [_reading(text, invisible) for invisible in ("", " ")]
+    return [(text, None) if unicodedata.is_normalized("NFC", text) else _reading(text, "")]
 
 
-def _reading(text: str, keep_invisible: bool) -> tuple[str, list[tuple[int, int]]]:
+def _reading(text: str, invisible: str) -> tuple[str, list[tuple[int, int]]]:
     parts: list[str] = []
     positions: list[tuple[int, int]] = []
     letter, start, end = "", 0, 0
     for i, c in enumerate(text):
-        if not keep_invisible and INVISIBLE.match(c):
-            continue
+        if INVISIBLE.match(c):
+            if not invisible:
+                continue
+            c = invisible
         if letter and unicodedata.combining(c):
             letter, end = letter + c, i + 1
             continue

@@ -57,6 +57,7 @@ The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different l
 - **`--names` in documents** is used to anonymize, not to verify: `verify` checks only with the deterministic sources.
 
 - **Names without any clue.** A name that is not in the word lists, has no title or label and does not appear elsewhere in the file (or in a name column) is missed. Rare foreign names are the typical case. Extend `FIRST_NAMES` / `SURNAMES` when needed.
+- **`--names` can take common words for a name.** In the tests, "La base de datos" comes out as a company.
 - **False positives.** Capitalized phrases made of a list name and another capitalized word can be taken for a person. Add the offending word to `NOT_A_NAME`.
 - **Scanned PDFs.** There is no OCR. With `pdf.remove_images: true` (default) scanned pages are blanked; with `false` they are kept and fail verification.
 - **Unsupported formats.** `.docx`, `.odt`, `.ods`, images and e-mails are not processed (they are reported as unsupported).

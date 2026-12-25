@@ -328,7 +328,7 @@ def build_known(matches: list[Match], rules: Rules) -> list[Known]:
         full = r"(?<!\w)" + r"\s+".join(map(re.escape, tokens)) + r"(?!\w)"
         known.setdefault((m.kind, m.key), Known(re.compile(full, re.IGNORECASE), m.kind, key))
         if m.kind == "PERSONA":
-            for part in compose(m.value).split():
+            for part in re.split(r"[\s-]+", compose(m.value)):
                 if len(part) >= rules.name_part_min_length and part[0].isupper():
                     # Case-sensitive: only capitalized mentions of the name/surname
                     # ("Laura") and its all-caps form ("LAURA", signatures/headers).

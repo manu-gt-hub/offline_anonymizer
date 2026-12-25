@@ -14,7 +14,7 @@ Entry format:
 ---
 
 ## 2026-12-25 — Split words, second tables, invisible characters and GLiNER
-**Done:** (1) a name split by a hyphen between two lines of a PDF, (2) a second table in the same sheet (`pii.Layout`) and (3) invisible characters inside a value (`characters.py`) are now detected, in documents and, the last one, also before an LLM. New workflow `names.yml`: GLiNER's tests with the real model and invented names.
+**Done:** (1) a name split by a hyphen between two lines of a PDF, (2) a second table in the same sheet (`pii.Layout`) and (3) invisible characters inside a value (`characters.py`) are now detected, in documents and, the last one, also before an LLM. Surnames joined by a hyphen ("Sánchez-Gómez") are hidden whole: the second one was left. New workflow `names.yml`: GLiNER's tests with the real model and invented names.
 **Verified:** only lint so far. The tests have not been run yet with these changes.
 **Next / open questions:** run them. In a PDF with several columns, a word split at the end of a column is not joined.
 

@@ -52,6 +52,7 @@ from offline_anonymizer.pii import (
     Match,
     Rules,
     build_known,
+    compose,
     detect,
     is_image_only_page,
     load_rules,
@@ -59,6 +60,7 @@ from offline_anonymizer.pii import (
     name_part_columns,
     normalize,
     pdf_page_text,
+    pdf_structure,
     sensitive_columns,
 )
 
@@ -78,7 +80,7 @@ XLSX_TAGS = {
 
 
 def _squash(text: str) -> str:
-    return re.sub(r"\s+", " ", text)
+    return re.sub(r"\s+", " ", compose(text))
 
 
 def _leftovers(original_values: set[str], staged_text: str, rules: Rules) -> list[str]:
@@ -106,9 +108,12 @@ def _hidden_pdf_text(doc: pymupdf.Document) -> list[str]:
         found |= set(keys.findall(doc.xref_object(xref)))
         if doc.xref_is_stream(xref) and doc.xref_get_key(xref, "Subtype")[1] != "/Image":
             found |= {"ActualText"} if b"/ActualText" in (doc.xref_stream(xref) or b"") else set()
-    layers = [v["name"] for v in doc.get_ocgs().values() if not re.fullmatch(r"Layer \d+", v["name"])]
-    return ([f"hidden text present: {sorted(found)}"] if found else []) + \
-           (["layer names present"] if layers else [])
+    errors = [f"hidden text present: {sorted(found)}"] if found else []
+    if doc.xref_get_key(doc.pdf_catalog(), "OCProperties")[0] != "null":
+        errors.append("layers present")
+    if any(set(doc.xref_get_keys(xref)) - allowed for xref, allowed in pdf_structure(doc)):
+        errors.append("unexpected entries in the document or its pages")
+    return errors
 
 
 def verify_pdf(path: Path, source: Path | None, rules: Rules) -> list[str]:
@@ -118,6 +123,9 @@ def verify_pdf(path: Path, source: Path | None, rules: Rules) -> list[str]:
         for n, page in enumerate(doc, start=1):
             text = pdf_page_text(page)[0]
             texts.append(text)
+            if any(not page.rect.intersects(w[:4])
+                   for w in page.get_text("words", clip=pymupdf.INFINITE_RECT())):
+                errors.append(f"page {n}: text outside the visible page")
             for m in detect(text, rules):
                 errors.append(f"page {n}: {m.kind} detected: '{mask(m.value)}'")
             if is_image_only_page(page):
@@ -296,7 +304,7 @@ def verify_file(path: Path, source: Path | None, rules: Rules) -> list[str]:
 
 def released_name(name: str, rules: Rules, folder: Path) -> str:
     """File names have names too: "Contrato_Laura Martínez.pdf" -> "Contrato_PERSONA_1.pdf"."""
-    path = Path(name)
+    path = Path(compose(name))  # a Mac writes the accents of file names apart
     text = re.sub(r"[_.-]", " ", path.stem)
     found = detect(text, rules)
     if len(text.title()) == len(text):   # "contrato_laura_ruiz"

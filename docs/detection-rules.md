@@ -1,8 +1,10 @@
 # Detection rules
 
-What `offline_anonymizer` detects, how, and what it can miss. The rules themselves are in [`rules.yaml`](../src/offline_documents/rules.yaml); see [configuration.md](configuration.md) for the format.
+What `offline_anonymizer` detects, how, and what it can miss. The rules themselves are in [`rules.yaml`](../src/offline_anonymizer/rules.yaml); see [configuration.md](configuration.md) for the format.
 
 Four sources, merged in `pii.detect()`: the rules, Presidio's recognizers, the user's dictionary and, only if asked, GLiNER. The first three are deterministic. GLiNER is a local model: it finds names that no rule can, and it can also be wrong. Nothing is sent anywhere to detect.
+
+Accents may be written in one character or in two, as Macs do: both are detected.
 
 ## Labels
 

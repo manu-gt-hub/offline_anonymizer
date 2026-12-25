@@ -29,6 +29,11 @@ def fold(text: str) -> str:
     return "".join(unicodedata.normalize("NFD", c)[0].lower()[0] for c in text)
 
 
+def _word(value) -> str:
+    """As `pii.detect` reads the texts: with each accent in the same character as its letter."""
+    return fold(unicodedata.normalize("NFC", str(value).strip()))
+
+
 class Dictionary:
     def __init__(self, hide: list[dict] | None = None, ignore: list[str] | None = None):
         self._entries: dict[str, tuple[str, str]] = {}  # folded word -> (type, main word)
@@ -38,8 +43,8 @@ class Dictionary:
             if not _TYPE.fullmatch(kind) or not words:
                 raise ValueError("dictionary: every entry of `hide` needs a type (letters and _) and words")
             for word in words:
-                self._entries.setdefault(fold(word), (kind, words[0]))
-        self._ignored = {fold(str(w).strip()) for w in ignore or []}
+                self._entries.setdefault(_word(word), (kind, words[0]))
+        self._ignored = {_word(w) for w in ignore or []}
         longest_first = sorted(self._entries, key=len, reverse=True)
         self._pattern = re.compile(
             r"(?<!\w)(?:" + "|".join(map(re.escape, longest_first)) + r")(?!\w)") if longest_first else None
@@ -63,7 +68,7 @@ class Dictionary:
         return [(m.start(), m.end(), *self._entries[m.group()]) for m in self._pattern.finditer(fold(text))]
 
     def ignores(self, value: str) -> bool:
-        return bool(self._ignored) and fold(value.strip()) in self._ignored
+        return bool(self._ignored) and _word(value) in self._ignored
 
 
 def add_options(parser: argparse.ArgumentParser) -> None:

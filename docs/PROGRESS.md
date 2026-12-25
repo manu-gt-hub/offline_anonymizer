@@ -13,6 +13,11 @@ Entry format:
 
 ---
 
+## 2026-12-25 — Files released with their data inside
+**Done:** three cases that `anonymize` did not touch and `verify` did not see. (1) Texts in UTF-16 were read as Windows-1252: now they are read by their mark. (2) Accents written as two characters, as Macs do, matched no rule, in documents and in the LLM prefilter: `pii.detect` composes the text first and returns the positions of the original. (3) PDF: text cropped, beyond the edges of the page or in a layer turned off, page labels, named destinations and entries of other programs. Broken links to `rules.yaml` corrected.
+**Verified:** only lint so far. The test suite has not been run yet with these changes.
+**Next / open questions:** run the suite. A name split by a hyphen at the end of a line, a second table with its own header in the same sheet, and invisible characters inside a value can still be missed.
+
 ## 2026-12-24 — Names left outside the cells of a workbook
 **Done:** charts, drop-down lists, filters, conditional formats, defined names and macros kept names that `anonymize` did not touch and `verify` did not see. Now the output is a new workbook with the cells only (`formats.cells_only`), always `.xlsx`, and `verify` reads the file itself and rejects anything it does not know. Headers are anonymized and verified too. The same in PDF: the accessibility tree of a tagged PDF, `ActualText`, `PieceInfo` and layer names are removed and verified. README: security flaws go to the private channel.
 **Verified:** ruff and the whole test suite on Python 3.12 (Raspberry Pi 4): 198 passed, 1 skipped. A workbook with an invented name in each of those places, through the real pipeline: nothing left in the file.

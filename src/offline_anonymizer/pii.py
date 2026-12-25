@@ -15,12 +15,13 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
 
 from offline_anonymizer import presidio
+from offline_anonymizer.characters import compose, readings
 from offline_anonymizer.dictionary import Dictionary
 
 RULES_PATH = Path(__file__).with_name("rules.yaml")
@@ -80,25 +81,6 @@ def _expand(template: str, defs: dict[str, str]) -> str:
             return new
         template = new
     raise ValueError(f"Placeholder recursion too deep in: {template[:80]}")
-
-
-def compose(value) -> str:
-    """With each accent in the same character as its letter (NFC), as the rules are written.
-    Macs and some PDFs write "í" as two characters: they look the same and match nothing."""
-    return unicodedata.normalize("NFC", str(value))
-
-
-def _compose_with_positions(text: str) -> tuple[str, list[tuple[int, int]]]:
-    """`text` composed, and where each of the new characters was in `text`."""
-    parts, positions, start = [], [], 0
-    for end in range(1, len(text) + 1):
-        if end < len(text) and unicodedata.combining(text[end]):
-            continue
-        part = compose(text[start:end])
-        parts.append(part)
-        positions += [(start, end)] * len(part)
-        start = end
-    return "".join(parts), positions
 
 
 def normalize(value) -> str:
@@ -177,14 +159,32 @@ def load_rules(path: Path = RULES_PATH, *, dictionary: Dictionary | None = None,
 # ---------------------------------------------------------------------------
 def detect(text: str, rules: Rules, known: list[Known] | None = None) -> list[Match]:
     """Return non-overlapping sensitive spans found in `text`. The positions are those of `text`;
-    the values are composed (see `compose`)."""
-    if unicodedata.is_normalized("NFC", text):
-        return _detect(text, rules, known)
-    composed, positions = _compose_with_positions(text)
-    matches = _detect(composed, rules, known)
-    for m in matches:
-        m.start, m.end = positions[m.start][0], positions[m.end - 1][1]
-    return matches
+    the values are composed (see `characters.compose`)."""
+    found: list[Match] = []
+    ways = readings(text)
+    for composed, positions in ways:
+        matches = _detect(composed, rules, known)
+        for m in matches if positions else []:
+            m.start, m.end = positions[m.start][0], positions[m.end - 1][1]
+        found += matches
+    return found if len(ways) == 1 else _joined(text, found)
+
+
+def _joined(text: str, found: list[Match]) -> list[Match]:
+    """What two readings of a text found. Matches that overlap become one that covers them all."""
+    out: list[Match] = []
+    for m in sorted(found, key=lambda m: (m.start, -m.end)):
+        if out and m.start < out[-1].end:
+            last = out[-1]
+            longest = last if last.end - last.start >= m.end - m.start else m
+            start, end = last.start, max(last.end, m.end)
+            if (start, end) != (longest.start, longest.end):
+                value = compose(text[start:end])
+                longest = replace(longest, value=value, start=start, end=end)
+            out[-1] = longest
+        else:
+            out.append(m)
+    return out
 
 
 def _detect(text: str, rules: Rules, known: list[Known] | None) -> list[Match]:
@@ -401,13 +401,20 @@ def pdf_page_text(page):
                 continue
         lines.append([w])
 
-    words, parts, pos = [], [], 0
+    words, text = [], ""
     for line in lines:
-        for x0, y0, x1, y1, txt, *_ in sorted(line, key=lambda w: w[0]):
-            words.append((pymupdf.Rect(x0, y0, x1, y1), txt, pos, pos + len(txt)))
-            parts.append(txt)
-            pos += len(txt) + 1
-    return " ".join(parts), words
+        line.sort(key=lambda w: w[0])
+        # A word split at the end of a line ("Mar-" / "tínez"): its hyphen and the space become
+        # invisible characters, so `detect` reads it both as one word and as two
+        split = text[-2:-1].isalpha() and text[-1] in "-\u00ad\u2010\u2011" and line[0][4][0].isalpha()
+        if split:
+            text = text[:-1] + "\u00ad"
+        for i, (x0, y0, x1, y1, txt, *_) in enumerate(line):
+            if text:
+                text += "\u200b" if split and i == 0 else " "
+            words.append((pymupdf.Rect(x0, y0, x1, y1), txt, len(text), len(text) + len(txt)))
+            text += txt
+    return text, words
 
 
 # Entries of a PDF that say how to show it. The others can keep names: page labels, destinations
@@ -436,7 +443,7 @@ def classify_header(header, rules: Rules) -> str | None:
     """Sensitive type of a column from its header, or None."""
     if header is None:
         return None
-    h = normalize_header(header)
+    h = normalize_header(LABEL_ANYWHERE.sub(" ", str(header)))
     best: tuple[int, str] | None = None
     for kind, kw_re, length in rules.excel_columns:
         if kw_re.search(h) and (best is None or length > best[0]):
@@ -473,24 +480,71 @@ def find_header_row(ws, max_scan: int = 10) -> int | None:
     return None
 
 
-def sensitive_columns(ws, rules: Rules) -> tuple[int | None, dict[int, str]]:
-    """(header row, {column index: sensitive type}) for a worksheet.
+@dataclass
+class Table:
+    header: int                # row
+    cols: dict[int, str]       # sensitive columns from the next row on: {column: type}
+    above: dict[int, str]      # those of the previous table
+    names: list[int]           # columns with parts of one name
 
-    A column is sensitive if its header matches `excel_columns` or, failing
-    that, if its contents are mostly one sensitive type."""
-    header_row = find_header_row(ws)
-    if header_row is None:
-        return None, {}
-    cols = {}
-    for cell in ws[header_row]:
-        kind = classify_header(cell.value, rules)
-        if kind is None and rules.content_detection and ws.max_row > header_row:
-            column = next(ws.iter_cols(min_col=cell.column, max_col=cell.column,
-                                       min_row=header_row + 1, max_row=ws.max_row))
-            kind = classify_by_content([c.value for c in column], rules)
-        if kind:
-            cols[cell.column] = kind
-    return header_row, cols
+
+class Layout:
+    """The tables of a worksheet and which of their cells are sensitive for being where they are.
+
+    A column is sensitive if its header matches `excel_columns` or, failing that, if its contents
+    are mostly one sensitive type. A sheet can have several tables, one under another. What a
+    table made sensitive stays so further down: taking a row of data for a new header can hide
+    too much, but it never shows more."""
+
+    def __init__(self, ws, rules: Rules):
+        self._rules = rules
+        self._tables: list[Table] = []
+        rows = [[None if v == "" else v for v in row] for row in ws.iter_rows(values_only=True)]
+        first = find_header_row(ws)
+        headers = [first] if first else []
+        headers += [n for n in range((first or 0) + 1, len(rows) + 1) if self._is_header(rows, n)]
+        for header, end in zip(headers, [*headers[1:], len(rows) + 1], strict=True):
+            new = {}
+            for i, value in enumerate(rows[header - 1]):
+                kind = classify_header(value, rules)
+                if kind is None and rules.content_detection:
+                    kind = (classify_by_content([r[i] for r in rows[header:end - 1]], rules)
+                            or classify_by_content([r[i] for r in rows[header:]], rules))
+                if kind:
+                    new[i + 1] = kind
+            above = self._tables[-1].cols if self._tables else {}
+            if new or header == first:
+                self._tables.append(Table(header, above | new, above, name_part_columns(ws, header, new)))
+        self._exact = {(t.header, i + 1) for t in self._tables
+                       for i, value in enumerate(rows[t.header - 1]) if self._is_keyword(value)}
+
+    def _is_keyword(self, value) -> bool:
+        return isinstance(value, str) and any(
+            keyword.fullmatch(normalize_header(value)) for _, keyword, _ in self._rules.excel_columns)
+
+    def _is_header(self, rows: list[list], n: int) -> bool:
+        """Short texts only, and either there is a gap or a title above, or they are clear headers."""
+        values = [v for v in rows[n - 1] if v is not None]
+        if len(values) < 2 or not all(isinstance(v, str) and len(v) <= 40 for v in values):
+            return False
+        above = [v for v in rows[n - 2] if v is not None] if n > 1 else []
+        return len(above) <= 1 or sum(map(self._is_keyword, values)) >= 2
+
+    def _table(self, row: int) -> Table | None:
+        return next((t for t in reversed(self._tables) if t.header <= row), None)
+
+    def kind(self, cell) -> str | None:
+        """The type of a cell that has to be hidden whole, or None."""
+        table = self._table(cell.row)
+        if table is None:
+            return None
+        if cell.row == table.header:
+            return None if (cell.row, cell.column) in self._exact else table.above.get(cell.column)
+        return table.cols.get(cell.column)
+
+    def name_columns(self, row: int) -> list[int]:
+        table = self._table(row)
+        return table.names if table and row > table.header else []
 
 
 def name_part_columns(ws, header_row: int | None, cols: dict[int, str]) -> list[int]:

@@ -1,0 +1,36 @@
+name: Names (GLiNER)
+
+# The tests with the real model, which the rest of the CI skips because it is a 550 MB download.
+# Only when something that affects it changes, or by hand. All the names are invented.
+on:
+  pull_request:
+    paths:
+      - src/offline_anonymizer/names.py
+      - src/offline_anonymizer/pii.py
+      - src/offline_anonymizer/characters.py
+      - tests/test_names.py
+      - uv.lock
+      - .github/workflows/names.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    env:
+      ANONYMIZER_MODEL_DIR: ${{ github.workspace }}/.model
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install uv==0.9.30
+      - run: uv sync --frozen --all-extras
+      - uses: actions/cache@v4
+        with:
+          path: .model
+          key: gliner-${{ hashFiles('src/offline_anonymizer/names.py') }}
+      - run: uv run --frozen offline-anonymizer download-model
+      - run: uv run --frozen python -m pytest -q -rs -s tests/test_names.py

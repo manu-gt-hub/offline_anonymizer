@@ -51,6 +51,7 @@ from offline_anonymizer.documents.formats import (
 from offline_anonymizer.names import NameFinder
 from offline_anonymizer.pii import (
     Labeler,
+    Layout,
     Match,
     Rules,
     anonymize_text,
@@ -58,11 +59,9 @@ from offline_anonymizer.pii import (
     detect,
     is_image_only_page,
     load_rules,
-    name_part_columns,
     normalize,
     pdf_page_text,
     pdf_structure,
-    sensitive_columns,
 )
 
 # Properties written next to the text in a page: /Span <</ActualText (Laura)>> BDC
@@ -208,36 +207,34 @@ def _full_name(row, name_cols: list[int]) -> str | None:
 
 def anonymize_workbook(wb: Workbook, rules: Rules) -> Counter:
     labeler = Labeler()
-    layout = {ws.title: sensitive_columns(ws, rules) for ws in wb.worksheets}
+    layouts = {ws.title: Layout(ws, rules) for ws in wb.worksheets}
 
     # First pass: values of sensitive columns and free-text detections feed the
     # propagation list (a name in the "Empleado" column is also hidden inside
     # an "Observaciones" sentence).
     seeds: list[Match] = []
     for ws in wb.worksheets:
-        header_row, cols = layout[ws.title]
-        name_cols = name_part_columns(ws, header_row, cols)
+        layout = layouts[ws.title]
         for row in ws.iter_rows():
-            if header_row and row[0].row <= header_row:  # a title or a header can have a name
-                seeds.extend(m for c in row if isinstance(c.value, str) for m in detect(c.value, rules))
-                continue
+            name_cols = layout.name_columns(row[0].row)
             full_name = _full_name(row, name_cols)
             if full_name:
                 seeds.append(Match("PERSONA", full_name, 0, len(full_name), normalize(full_name)))
             for cell in row:
                 v = cell.value
-                if cell.column in cols and v not in (None, ""):
-                    seeds.append(Match(cols[cell.column], str(v), 0, len(str(v)), normalize(v)))
-                elif isinstance(v, str):
+                kind = layout.kind(cell)
+                if kind and v not in (None, ""):
+                    seeds.append(Match(kind, str(v), 0, len(str(v)), normalize(v)))
+                elif isinstance(v, str):  # also a title or a header, which can have a name
                     seeds.extend(detect(v, rules))
     known = build_known(seeds, rules)
 
     # Second pass: replace values.
     for ws in wb.worksheets:
-        header_row, cols = layout[ws.title]
-        name_cols = name_part_columns(ws, header_row, cols)
+        layout = layouts[ws.title]
         for row in ws.iter_rows():
-            full_name = _full_name(row, name_cols) if header_row and row[0].row > header_row else None
+            name_cols = layout.name_columns(row[0].row)
+            full_name = _full_name(row, name_cols)
             for cell in row:
                 v = cell.value
                 if v in (None, ""):
@@ -247,9 +244,9 @@ def anonymize_workbook(wb: Workbook, rules: Rules) -> Counter:
                     # both cells get the label of the full name.
                     cell.value = labeler.label("PERSONA", normalize(full_name))
                     cell.number_format = "General"
-                elif header_row and cell.row > header_row and cell.column in cols:
+                elif kind := layout.kind(cell):
                     # Sensitive column: the whole value is replaced.
-                    cell.value = labeler.label(cols[cell.column], normalize(v))
+                    cell.value = labeler.label(kind, normalize(v))
                     cell.number_format = "General"
                 elif isinstance(v, (dt.datetime, dt.date)) and "FECHA" in rules.types:
                     cell.value = labeler.label("FECHA", normalize(v))

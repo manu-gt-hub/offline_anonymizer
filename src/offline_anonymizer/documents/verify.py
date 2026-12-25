@@ -33,6 +33,7 @@ from pathlib import Path
 import pymupdf
 from openpyxl import Workbook
 
+from offline_anonymizer.characters import compose
 from offline_anonymizer.dictionary import Dictionary, add_options
 from offline_anonymizer.documents.formats import (
     DATA_DIR,
@@ -49,19 +50,17 @@ from offline_anonymizer.documents.formats import (
 from offline_anonymizer.pii import (
     LABEL_RE,
     Labeler,
+    Layout,
     Match,
     Rules,
     build_known,
-    compose,
     detect,
     is_image_only_page,
     load_rules,
     mask,
-    name_part_columns,
     normalize,
     pdf_page_text,
     pdf_structure,
-    sensitive_columns,
 )
 
 LOG_PATH = DATA_DIR / "errors.log"
@@ -166,12 +165,9 @@ def _table_original_values(src: Path, rules: Rules) -> set[str]:
     seeds: list[Match] = []
     texts: list[str] = [ws.title for ws in wb.worksheets]
     for ws in wb.worksheets:
-        header_row, cols = sensitive_columns(ws, rules)
-        name_cols = name_part_columns(ws, header_row, cols)
+        layout = Layout(ws, rules)
         for row in ws.iter_rows():
-            if header_row and row[0].row <= header_row:
-                texts.extend(c.value for c in row if isinstance(c.value, str))
-                continue
+            name_cols = layout.name_columns(row[0].row)
             parts = [str(c.value).strip() for c in row if c.column in name_cols and c.value not in (None, "")]
             if parts:
                 full = " ".join(parts)
@@ -180,8 +176,8 @@ def _table_original_values(src: Path, rules: Rules) -> set[str]:
                 v = cell.value
                 if v in (None, ""):
                     continue
-                if cell.column in cols:
-                    seeds.append(Match(cols[cell.column], str(v), 0, len(str(v)), normalize(v)))
+                if kind := layout.kind(cell):
+                    seeds.append(Match(kind, str(v), 0, len(str(v)), normalize(v)))
                 elif isinstance(v, str):
                     texts.append(v)
     return _text_values(texts, rules, seeds)
@@ -217,7 +213,7 @@ def _verify_workbook(wb: Workbook, rules: Rules, check_metadata: bool) -> tuple[
         all_text.append(ws.title)
         for m in detect(ws.title, rules):
             errors.append(f"sheet title '{mask(ws.title)}': {m.kind} detected")
-        header_row, cols = sensitive_columns(ws, rules)
+        layout = Layout(ws, rules)
         for row in ws.iter_rows():
             for cell in row:
                 v = cell.value
@@ -229,9 +225,9 @@ def _verify_workbook(wb: Workbook, rules: Rules, check_metadata: bool) -> tuple[
                 if v in (None, ""):
                     continue
                 all_text.append(str(v))
-                if header_row and cell.row > header_row and cell.column in cols:
+                if kind := layout.kind(cell):
                     if not (isinstance(v, str) and LABEL_RE.match(v)):
-                        errors.append(f"{where}: sensitive column ({cols[cell.column]}) not anonymized: "
+                        errors.append(f"{where}: sensitive column ({kind}) not anonymized: "
                                       f"'{mask(v)}'")
                 elif isinstance(v, (dt.datetime, dt.date)) and "FECHA" in rules.types:
                     errors.append(f"{where}: date value present")

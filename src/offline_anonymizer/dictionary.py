@@ -20,6 +20,8 @@ from pathlib import Path
 
 import yaml
 
+from offline_anonymizer.characters import compose
+
 ENV = "ANONYMIZER_DICTIONARY"
 _TYPE = re.compile(r"[A-Z]+(_[A-Z]+)*")
 
@@ -30,8 +32,8 @@ def fold(text: str) -> str:
 
 
 def _word(value) -> str:
-    """As `pii.detect` reads the texts: with each accent in the same character as its letter."""
-    return fold(unicodedata.normalize("NFC", str(value).strip()))
+    """As `pii.detect` reads the texts: see `characters.compose`."""
+    return fold(compose(value).strip())
 
 
 class Dictionary:

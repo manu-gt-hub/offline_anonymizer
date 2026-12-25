@@ -28,7 +28,8 @@ Never use `--no-verify`: CI runs the same checks and will fail anyway.
 4. GitHub itself is failing (runs queued forever, `Internal error`): check
    githubstatus.com and re-run later.
 
-The tests with the real GLiNER model are skipped in CI, where it is not downloaded.
+The tests with the real GLiNER model are skipped in `ci.yml`, where it is not downloaded. They run in
+`names.yml`, only when something that affects them changes or from *Actions > Names (GLiNER) > Run workflow*.
 
 ## Governance workflow (governance-bot)
 

@@ -4,7 +4,7 @@ What `offline_anonymizer` detects, how, and what it can miss. The rules themselv
 
 Four sources, merged in `pii.detect()`: the rules, Presidio's recognizers, the user's dictionary and, only if asked, GLiNER. The first three are deterministic. GLiNER is a local model: it finds names that no rule can, and it can also be wrong. Nothing is sent anywhere to detect.
 
-Accents may be written in one character or in two, as Macs do: both are detected.
+Accents may be written in one character or in two, as Macs do, and there may be invisible characters inside a value or between two words: all are detected. In a PDF, a word split by a hyphen at the end of a line is read both as one word and as two.
 
 ## Labels
 
@@ -45,9 +45,10 @@ The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different l
 
 1. **By header**: columns whose header contains a keyword from `excel_columns` are fully replaced.
 2. **By content**: columns with unknown headers are fully replaced if at least 60 % of their values are each a single sensitive item of the same type (e.g. a column `Identificador` full of DNIs).
-3. **Name columns**: `Nombre` + `Apellidos` in the same row are one person.
-4. **Everything else**: text cells go through the free-text rules; numbers that match an identifier (a phone stored as a number) are replaced; date cells become `[FECHA_N]`; sheet names and headers are anonymized too.
-5. **Only cells come out**: the result is a new `.xlsx` with the cells, their format and the layout. Charts, macros, pivot tables, drop-down lists, filters, conditional formats, defined names, comments and images are left out, because each keeps its own copy of the data.
+3. **Several tables in one sheet**: a row of short texts is taken for a new header if there is an empty row or a title above it, or if two of its cells are exactly keywords. What a table hides stays hidden further down, so more than needed can be hidden, never less.
+4. **Name columns**: `Nombre` + `Apellidos` in the same row are one person.
+5. **Everything else**: text cells go through the free-text rules; numbers that match an identifier (a phone stored as a number) are replaced; date cells become `[FECHA_N]`; sheet names and headers are anonymized too.
+6. **Only cells come out**: the result is a new `.xlsx` with the cells, their format and the layout. Charts, macros, pivot tables, drop-down lists, filters, conditional formats, defined names, comments and images are left out, because each keeps its own copy of the data.
 
 ## Limitations
 

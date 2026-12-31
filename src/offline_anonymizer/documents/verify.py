@@ -28,6 +28,7 @@ import re
 import shutil
 import sys
 import zipfile
+from bisect import bisect_left, bisect_right
 from collections import Counter
 from itertools import compress
 from pathlib import Path
@@ -37,7 +38,7 @@ from openpyxl import Workbook
 
 from offline_anonymizer.characters import compose
 from offline_anonymizer.dictionary import Dictionary, add_options
-from offline_anonymizer.documents.anonymize import match_rects, only_what_is_seen
+from offline_anonymizer.documents.anonymize import only_what_is_seen
 from offline_anonymizer.documents.formats import (
     DATA_DIR,
     PDF_EXT,
@@ -134,15 +135,20 @@ def _lost_words(source: Path, staged_words: list[list[str]], rules: Rules) -> in
         pages = [pdf_page_text(p) for p in doc]
         # In a tagged PDF the text that is read may not be the one that is seen, and only that stays
         replaced = [b"/ActualText" in p.read_contents() for p in doc]
-    for (text, words), staged in compress(zip(pages, staged_words, strict=True),
-                                                [not r for r in replaced]):
+    checked = compress(zip(pages, staged_words, strict=True), [not r for r in replaced])
+    for (text, words), staged in checked:
         once = len(text.split(PARAGRAPH)[0])  # the paragraphs that come twice are after it
-        # The places of what is hidden, also in the second time that a paragraph comes
-        hidden = [r for m in detect(text, rules, known) for r in match_rects(m, words)]
+        # A paragraph that comes twice has its words in the same place, and may be hidden in only one
+        # of the times
+        found = detect(text, rules, known)
+        starts = [w[2] for w in words]
+        hidden = {tuple(w[0]) for m in found
+                  for w in words[max(bisect_right(starts, m.start) - 1, 0):bisect_left(starts, m.end)]
+                  if w[3] > m.start}
         # Not the slanted ones: a watermark may lose the letters that are under a value
-        kept = Counter(w for r, w, start, _, glyphs in words
+        kept = Counter(w for place, w, start, _, glyphs in words
                        if start < once and not glyphs and re.search(r"\w\w", w)
-                       and not any(r.intersects(h) for h in hidden))
+                       and tuple(place) not in hidden)
         lost += (kept - Counter(LABEL_ANYWHERE.sub(" ", " ".join(staged)).split())).total()
     return lost
 

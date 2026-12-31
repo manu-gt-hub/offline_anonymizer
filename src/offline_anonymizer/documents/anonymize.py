@@ -80,7 +80,7 @@ NEUTRAL_DATE = dt.datetime(2000, 1, 1)
 # ---------------------------------------------------------------------------
 # PDF
 # ---------------------------------------------------------------------------
-def match_rects(match: Match, words) -> list[pymupdf.Rect]:
+def _match_rects(match: Match, words) -> list[pymupdf.Rect]:
     """Rectangles (one per line) covering the text span [start, end)."""
     rects: list[pymupdf.Rect] = []
     for rect, text, start, end, glyphs in words:
@@ -105,7 +105,7 @@ def _once(matches: list[Match], words) -> list[tuple[Match, list[pymupdf.Rect]]]
     kept: list[tuple[Match, list[pymupdf.Rect]]] = []
     done: list[pymupdf.Rect] = []
     for m in sorted(matches, key=lambda m: m.start - m.end):
-        rects = match_rects(m, words)
+        rects = _match_rects(m, words)
         if not rects or not all(any((r + (1, 1, -1, -1)) in d for d in done) for r in rects):
             kept.append((m, rects))
             done += rects

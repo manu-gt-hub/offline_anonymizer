@@ -413,6 +413,7 @@ def time_clock_csv():
 def internal_memo_txt():
     text = (
         "NOTA INTERNA - RECURSOS HUMANOS\n\n"
+        "Referencia: AB-2026-00123\n"
         "Asunto: renovación del contrato de LAURA MARTÍNEZ GÓMEZ\n\n"
         "Laura ha solicitado ampliar el teletrabajo. Su responsable, Javier Ortega Ruiz, "
         "lo aprueba. Contacto: laura.martinez91@example.com / 654 321 987.\n"

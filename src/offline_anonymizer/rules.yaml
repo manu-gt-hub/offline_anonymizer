@@ -24,7 +24,7 @@ llm:
 
 # Types whose value, once detected, is searched literally across the whole
 # file (a name found after "D." is also hidden in the signature line).
-propagate: [PERSONA, EMPRESA, DOMICILIO, LUGAR, CARGO]
+propagate: [PERSONA, EMPRESA, DOMICILIO, LUGAR, CARGO, REFERENCIA]
 
 # Each name/surname of a detected PERSONA (with at least this many letters) is
 # also propagated, so "la Sra. Martínez" gets the label of the full name.
@@ -110,6 +110,13 @@ definitions:
   ORG_WORDS: 'Fundación|Asociación|Federación|Confederación|Cooperativa|Sindicato|Club|Grupo(?!\s+(?i:profesional|de\s+cotizaci[óo]n|salarial|de\s+tarifa)\b)|Holding|Transportes|Construcciones|Talleres|Hermanos|Distribuciones|Inversiones|Promociones|Instalaciones|Reformas|Limpiezas|Industrias|Laboratorios|Servicios|Suministros|Gestoría|Asesoría|Consultoría|Clínica|Academia|Hotel|Hostal|Restaurante|Cafetería|Farmacia|Panadería|Ferretería|Inmobiliaria|Autoescuela|Residencia|Bodegas|Hijos de'
   # A word inside a company name ("Iberia", "del", "y", "&", "3D").
   ORG_NAME: '(?!{{FORM_LABELS}})[{{UPPER}}0-9][\w{{LOWER}}&''-]*(?:\s+(?:(?:de|del|de la|de los|y|e|&)\s+)?(?!{{FORM_LABELS}})[{{UPPER}}0-9][\w{{LOWER}}&''-]*){0,5}'
+  # What a case or customer code is written after ("Referencia: AB-2026-00123").
+  CODE_LABELS: '(?:referencia|ref|expediente|expte|exp|contrato|póliza|poliza|factura|pedido|solicitud|siniestro|presupuesto|albarán|albaran|matrícula de alumno|historia clínica)'
+  # These also go before a name, so they need "nº", "código"... ("Nº de cliente: 4471")
+  CODE_OWNERS: '(?:cliente|client[ea]|soci[oa]|abonad[oa]|paciente|alumn[oa]|proveedor|asegurad[oa]|{{CODE_LABELS}})'
+  CODE_NUMBER: '(?:n[ºo°]\.?|n\.º|núm\.?|num\.?|número|numero|código|codigo|cód\.?|cod\.?|id\.?)'
+  # A code has a digit. Not a date, a year on its own, an amount or a label such as PERSONA_1.
+  CODE: '(?!\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?![\w/-]))(?!(?:19|20)\d{2}(?:-\d{2}-\d{2})?(?![\w/.-]*\w))(?![\d.,]+\s*(?:€|%|(?i:euros|eur|años|meses|días|horas|unidades)\b))(?!(?:[A-Z_]{5,}|BIC|CCC|CIF|CP|DNI|EDAD|IBAN|IP|MAC|NIE|NIF|NSS|URL)_\d)(?:[A-Z]{1,5}\s(?=\d))?(?=[A-Za-z0-9/._-]{3})(?=[A-Za-z/._-]*\d)[A-Za-z0-9]+(?:[/._-]+[A-Za-z0-9]+)*(?:\s\d{3,}(?![\w/.,-]*[\d€]))*'
   # Street types (case-insensitive) for addresses.
   STREET: '(?:[Cc]/|(?i:calle|avenida|avda\.|av\.|plaza|pza\.|plza\.|paseo|pº|camino|ronda|rambla|carretera|ctra\.|travesía|travesia|glorieta|urbanización|urb\.|polígono|poligono|pol\.|pasaje|alameda|bulevar|callejón|cuesta|bajada|subida|costanilla|plazuela|barrio|barriada|partida|carrer|avinguda|rúa|kalea))'
   # Rest of an address after the number: staircase, floor, door, unit...
@@ -229,6 +236,13 @@ patterns:
   - {type: PASAPORTE, regex: '(?i:pasaporte)\D{0,20}?(?P<v>[A-Z]{2,3}\d{6,7})'}
   - type: ID_EMPLEADO     # employee number after a context phrase
     regex: '(?i:n[ºo°]?\.?\s*(?:de\s+)?emplead[oa]|id\.?\s*(?:de\s+)?emplead[oa]|c[óo]digo\s+(?:de\s+)?emplead[oa]|legajo)\s*:?\s*(?P<v>[A-Z0-9][A-Z0-9-]{2,})'
+  # --- Codes of a case, a contract, a customer... (before phones and dates: a code may look like one) ---
+  - type: REFERENCIA     # "Referencia: AB-2026-00123", "Expediente nº 2026/0123", "Contrato de suministro: C-0098"
+    regex: '(?<!\w)(?i:{{CODE_LABELS}})\b\.?(?:\s+[{{LOWER}}]+){0,3}?\s*(?::|#|(?i:{{CODE_NUMBER}})\s*:?)\s*(?P<v>{{CODE}})'
+  - type: REFERENCIA     # "Nº de cliente: 4471", "código de contrato C-0098", "cliente nº 4471"
+    regex: '(?<!\w)(?i:{{CODE_NUMBER}}\s*(?:de\s+|del\s+)?{{CODE_OWNERS}}\b\s*:?|{{CODE_OWNERS}}\s+{{CODE_NUMBER}}\s*:?)\s*(?P<v>{{CODE}})'
+  - type: REFERENCIA     # nothing in between: it has to look like a code ("expediente 2026/0123", not "contrato 300")
+    regex: '(?<!\w)(?i:{{CODE_LABELS}})\b\.?\s+(?P<v>(?=[\w.]*[/-]|\d*[A-Za-z]|\d{5}){{CODE}})'
   # --- Vehicles ---
   - {type: MATRICULA, regex: '\b\d{4}[\s-]?[BCDFGHJKLMNPRSTVWXYZ]{3}\b'}         # 1234 BCD
   - {type: MATRICULA, regex: '\b[A-Z]{1,2}-\d{4}-[A-Z]{1,2}\b'}                  # M-1234-AB
@@ -281,6 +295,8 @@ patterns:
   - {type: CP, regex: '\b(?P<v>(?:0[1-9]|[1-4]\d|5[0-2])\d{3})\b(?=,?\s+[{{UPPER}}])'}
   - {type: LUGAR, regex: '\b(?:0[1-9]|[1-4]\d|5[0-2])\d{3},?\s+(?P<v>{{PLACE}})'}     # city after a postal code
   - {type: LUGAR, regex: '(?:^|[.;]\s+)En\s+(?P<v>{{PLACE}}),\s+a\s+\d'}               # "En Madrid, a 3 de..."
+  - type: LUGAR          # "Santiago, 31 de diciembre de 2026": it is a town, although it is also a first name
+    regex: '(?:^|[\d.:;)]\s+)(?!En\s|(?:{{FIRST_NAMES}}|{{FIRST_NAMES_AMBIGUOUS}})\s+[{{UPPER}}])(?P<v>{{PLACE}}),\s+(?:a\s+)?\d{1,2}\s+de\s+(?i:{{MONTHS}})(?!\w)'
   - type: LUGAR
     regex: '(?i:nacid[oa]|vecin[oa]|natural|residente|reside|domiciliad[oa]|localidad|municipio|provincia|ciudad)\s+(?:en|de)\s+(?P<v>{{PLACE}})'
   - {type: LUGAR, regex: '(?<![\w{{LOWER}}{{UPPER}}])(?:{{LOCATIONS}})(?![\w{{LOWER}}{{UPPER}}])'}
@@ -311,6 +327,11 @@ excel_columns:
   DNI: [dni, nif, nie, documento, doc identidad, documento identidad]
   PASAPORTE: [pasaporte]
   ID_EMPLEADO: [id empleado, codigo empleado, n empleado, numero empleado, legajo]
+  REFERENCIA: [referencia, ref, expediente, poliza, n cliente, n de cliente, no cliente, no de cliente,
+               num cliente, num de cliente, numero cliente, numero de cliente, codigo cliente, codigo de
+               cliente, id cliente, id de cliente, n contrato, n de contrato, no contrato, no de contrato,
+               num contrato, num de contrato, numero contrato, numero de contrato, codigo contrato, codigo
+               de contrato, id contrato, id de contrato]
   NACIMIENTO: [nacimiento, fecha nacimiento, fecha de nacimiento, f nacimiento]
   FECHA: [fecha, fecha alta, fecha baja, alta, baja, fecha inicio, fecha fin]
   EDAD: [edad]

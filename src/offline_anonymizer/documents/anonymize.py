@@ -67,6 +67,10 @@ from offline_anonymizer.pii import (
 # Properties written next to the text in a page: /Span <</ActualText (Laura)>> BDC
 MARKED_CONTENT = re.compile(
     rb"(/[^\s<>()\[\]/]+)\s*<<(?:[^<>()]|<[0-9A-Fa-f\s]*>|\((?:[^()\\]|\\.)*\))*>>\s*BDC", re.DOTALL)
+# Labels in a PDF, in points: size of the letter and space left before what is next to them.
+LABEL_SIZE, LABEL_GAP = 8, 2
+LABEL_NARROWEST = 0.5  # letters narrower than this are harder to read than smaller ones
+LABEL_FILL = (0.88, 0.88, 0.88)
 # Neutral timestamp written to Excel properties instead of the real ones.
 NEUTRAL_DATE = dt.datetime(2000, 1, 1)
 
@@ -93,14 +97,64 @@ def _match_rects(match: Match, words) -> list[pymupdf.Rect]:
     return rects
 
 
-def _draw_label(page: pymupdf.Page, rect: pymupdf.Rect, label: str | None):
-    page.draw_rect(rect, color=None, fill=(0.88, 0.88, 0.88), overlay=True)
-    if not label:
-        return
-    width_at_1pt = pymupdf.get_text_length(label, fontname="helv", fontsize=1)
-    size = max(min(rect.height * 0.8, 9, rect.width / width_at_1pt), 4)
-    y = rect.y0 + (rect.height + size * 0.7) / 2
-    page.insert_text((rect.x0, y), label, fontname="helv", fontsize=size, color=(0.15, 0.15, 0.15))
+def _edges(page: pymupdf.Page) -> list[pymupdf.Rect]:
+    """The vertical edges of the drawings and images, such as the sides of a table cell."""
+    boxes = [image["bbox"] for image in page.get_image_info()]
+    for drawing in page.get_cdrawings():
+        for item in drawing["items"]:
+            if item[0] == "re":
+                boxes.append(item[1])
+            elif item[0] == "l":
+                (x0, y0), (x1, y1) = item[1], item[2]
+                boxes.append((min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
+    return [pymupdf.Rect(x, y0, x, y1) for x0, y0, x1, y1 in boxes for x in {x0, x1} if y1 > y0]
+
+
+def _room(rect: pymupdf.Rect, taken: list[pymupdf.Rect], page: pymupdf.Rect) -> tuple[float, float]:
+    """How far a label may go, left and right, without touching what is next to it."""
+    left, right = page.x0 + LABEL_GAP, page.x1 - LABEL_GAP
+    for r in taken:
+        if r.y1 < rect.y0 + LABEL_GAP or r.y0 > rect.y1 - LABEL_GAP:
+            continue  # another line
+        if r.x0 >= rect.x1 - 0.5:
+            right = min(right, r.x0 - LABEL_GAP)
+        elif r.x1 <= rect.x0 + 0.5:
+            left = max(left, r.x1 + LABEL_GAP)
+    return min(left, rect.x0), max(right, rect.x1)
+
+
+def _draw_labels(page: pymupdf.Page, pending: list[tuple[list[pymupdf.Rect], str]],
+                 edges: list[pymupdf.Rect]):
+    """Write each label where its value was, all of them with the same size of letter.
+
+    A label longer than its value uses the free space next to it. If there is none, its letters
+    are made narrower, and only then smaller: the text around it is never covered."""
+    kept = [pymupdf.Rect(w[:4]) for w in page.get_text("words")]
+    boxes = [r for rects, _ in pending for r in rects]
+    for rects, label in pending:
+        full = pymupdf.get_text_length(label, fontname="helv", fontsize=LABEL_SIZE)
+        taken = edges + kept + [r for r in boxes if not any(r is own for own in rects)]
+        rooms = [_room(r, taken, page.rect) for r in rects]
+        # A value on two lines is labelled on the first one where the label fits
+        n = next((i for i, (x0, x1) in enumerate(rooms) if x1 - x0 >= full),
+                 max(range(len(rooms)), key=lambda i: rooms[i][1] - rooms[i][0]))
+        for i, r in enumerate(rects):
+            if i != n:
+                page.draw_rect(r, color=None, fill=LABEL_FILL, overlay=True)
+        rect, (left, right) = pymupdf.Rect(rects[n]), rooms[n]
+        size = min(LABEL_SIZE, rect.height * 0.8)
+        width = full * size / LABEL_SIZE
+        rect.x1 = max(rect.x1, min(rect.x0 + width, right))
+        rect.x0 = min(rect.x0, max(rect.x1 - width, left))
+        boxes.append(rect)
+        narrow = min(rect.width / width, 1)
+        if narrow < LABEL_NARROWEST:
+            size *= narrow / LABEL_NARROWEST
+            narrow = LABEL_NARROWEST
+        page.draw_rect(rect, color=None, fill=LABEL_FILL, overlay=True)
+        start = pymupdf.Point(rect.x0, rect.y0 + (rect.height + size * 0.7) / 2)
+        page.insert_text(start, label, fontname="helv", fontsize=size, color=(0.15, 0.15, 0.15),
+                         morph=(start, pymupdf.Matrix(narrow, 1)))
 
 
 def _scrub_pdf(doc: pymupdf.Document, remove_images: bool):
@@ -177,12 +231,12 @@ def anonymize_pdf(src: Path, dst: Path, rules: Rules) -> tuple[Counter, list[str
             rects = _match_rects(m, words)
             for r in rects:
                 page.add_redact_annot(r, fill=(1, 1, 1))
-            pending.append((rects, label))
+            if rects:
+                pending.append((rects, label))
+        edges = _edges(page) if pending else []
         page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_PIXELS,
                               graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
-        for rects, label in pending:
-            for i, r in enumerate(rects):
-                _draw_label(page, r, label if i == 0 else None)
+        _draw_labels(page, pending, edges)
 
     _scrub_pdf(doc, rules.pdf_remove_images)
     _drop_unknown_entries(doc)

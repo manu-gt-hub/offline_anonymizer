@@ -496,3 +496,47 @@ def test_several_tables_in_one_sheet(tmp_path, rows, ext):
         assert word not in out
     if rows[0] == FIRST[0]:
         assert "Tornillos" in out and "Tuercas" in out
+
+
+def _anonymized_page(tmp_path, draw):
+    doc = pymupdf.open()
+    draw(doc.new_page())
+    source, out = tmp_path / "in.pdf", tmp_path / "out.pdf"
+    before = {w[4]: w[:4] for w in doc[0].get_text("words")}
+    doc.save(source)
+    anonymize.anonymize_file(source, out, RULES)
+    assert verify.verify_file(out, source, RULES) == []
+    return before, pymupdf.open(out)[0]
+
+
+def test_pdf_the_text_next_to_a_label_is_neither_moved_nor_covered(tmp_path):
+    """PyMuPDF 2.0 to 2.3 moved it to the left, under the label."""
+    text = "Vive en Vigo con Marta Ruiz Navarro y viaja a Lugo los lunes, 612345678 de día"
+    before, page = _anonymized_page(tmp_path, lambda p: p.insert_text((50, 100), text, fontsize=10))
+    boxes = [pymupdf.Rect(d["rect"]) for d in page.get_drawings()]
+    kept = [w for w in page.get_text("words") if w[4] in before]
+    assert [w[4] for w in kept if w[4] != ","] == "Vive en con y viaja a los lunes, de día".split()
+    for x0, y0, x1, y1, word, *_ in kept:
+        assert abs(x0 - before[word][0]) < 0.5
+        assert not any(b.x0 < x1 - 0.5 and b.x1 > x0 + 0.5 and b.y0 < y1 and b.y1 > y0 for b in boxes)
+
+
+def test_pdf_labels_have_the_same_size_of_letter(tmp_path):
+    """A label used to shrink to the width of its value."""
+    def draw(page):
+        page.insert_text((50, 60), "Vigo", fontsize=10)
+        page.insert_text((50, 90), "Marta Ruiz Navarro de Vigo a Lugo", fontsize=11)
+        page.insert_text((50, 120), "Marta", fontsize=16)
+        page.insert_text((565, 150), "Vigo", fontsize=10)                # at the edge of the page
+        page.draw_rect((200, 170, 245, 190))                             # a narrow cell
+        page.insert_text((204, 183), "Vigo", fontsize=10)
+
+    _, page = _anonymized_page(tmp_path, draw)
+    spans = [s for b in page.get_text("dict")["blocks"] for line in b.get("lines", [])
+             for s in line["spans"] if s["text"].startswith("[")]
+    assert len(spans) == 7
+    assert all(s["bbox"][0] >= 0 and s["bbox"][2] <= page.rect.x1 for s in spans)
+    cell = next(s for s in spans if 165 < s["bbox"][1] < 190)
+    assert 200 <= cell["bbox"][0] and cell["bbox"][2] <= 245
+    heights = {round(s["bbox"][3] - s["bbox"][1], 1) for s in spans}
+    assert max(heights) - min(heights) < 0.5

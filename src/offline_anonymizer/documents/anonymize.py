@@ -110,6 +110,10 @@ def _scrub_pdf(doc: pymupdf.Document, remove_images: bool):
         for page in doc:
             for xref, *_ in page.get_images(full=True):
                 page.delete_image(xref)
+            # `delete_image` leaves an image of one pixel, and `verify` accepts none
+            for image in page.get_images(full=True):
+                name, owner = image[7], image[9] or page.xref
+                doc.xref_set_key(owner, f"Resources/XObject/{name}", "null")
     # Document info dict, XMP metadata, attachments, embedded files, JavaScript,
     # links, annotations, form fields and their values, thumbnails, hidden text.
     doc.scrub(attached_files=True, clean_pages=True, embedded_files=True, hidden_text=True,

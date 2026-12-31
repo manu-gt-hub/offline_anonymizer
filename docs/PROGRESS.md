@@ -13,6 +13,11 @@ Entry format:
 
 ---
 
+## 2026-12-31 — Clean files that were not released
+**Done:** `verify` rejected two kinds of files that had nothing left. (1) Any PDF with an image, such as a logo or a scanned page: `delete_image` leaves an image of one pixel in its place; now `anonymize` takes that out too, and `verify` still accepts none. (2) Tables with a thousand labels of a type: the number in `[TELEFONO_1000]` was taken for an original value "1000".
+**Verified:** `bash scripts/check.sh` on Linux, with a test for each case (logo, repeated logo, letterhead, inherited resources). Not tested with real documents.
+**Next / open questions:** big documents are slow: 60 dense pages took 35 s on a PC, and a table of 3,000 rows 16 s.
+
 ## 2026-12-25 — Split words, second tables, invisible characters and GLiNER
 **Done:** (1) a name split by a hyphen between two lines of a PDF, (2) a second table in the same sheet (`pii.Layout`) and (3) invisible characters inside a value (`characters.py`) are now detected, in documents and, the last one, also before an LLM. Surnames joined by a hyphen ("Sánchez-Gómez") are hidden whole: the second one was left. New workflow `names.yml`: GLiNER's tests with the real model and invented names.
 **Verified:** in CI, 245 passed and 4 skipped on Ubuntu and on Windows (the 4 need GLiNER), and GLiNER's 5 tests passed in `names.yml`: it hid the 20 words of the invented names and took "La base de datos" for a company. Not tested with real documents.

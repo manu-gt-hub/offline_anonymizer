@@ -65,7 +65,7 @@ definitions:
   NAME_WORD_UPPER: '(?!(?:FDO|DON|DOÑA|POR|CON|EN|EL|LA|LOS|LAS|DEL|Y|DE)\b)[{{UPPER}}]{2,}(?:-[{{UPPER}}]{2,})*'
   # "y" joins two surnames (Ortega y Gasset), but not two people (Laura Gómez y Pedro Ruiz)
   NAME_LINK: '(?:(?:de|del|de la|de los){{GAP}}|y{{GAP}}(?!(?:{{FIRST_NAMES}})(?!\w)))'
-  PLACE: '[{{UPPER}}][{{LOWER}}]+(?:[\s-]+(?:(?:de|del|de la|de los|de las|la|el)\s+)?[{{UPPER}}][{{LOWER}}]+){0,3}'
+  PLACE: '[{{UPPER}}][{{LOWER}}]+(?:(?:{{GAP}}|-)+(?:(?:de|del|de la|de los|de las|la|el)\s+)?[{{UPPER}}][{{LOWER}}]+){0,3}'
   MONTHS: '(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)'
   # "Marisol Quintanilla de la Vega"
   FULL_NAME: '{{NAME_WORD}}(?:{{GAP}}{{NAME_LINK}}?{{NAME_WORD}}){0,3}'
@@ -75,8 +75,13 @@ definitions:
   RELATIVES: '(?i:herman[oa]s?|hermanastr[oa]|hij[oa]s?|espos[oa]|marido|mujer|madre|padre|prim[oa]s?|t[ií][oa]|sobrin[oa]s?|abuel[oa]|niet[oa]s?|cuñad[oa]|suegr[oa]|yerno|nuera|novi[oa]|pareja|amig[oa]|vecin[oa]|compañer[oa]|ahijad[oa]|soci[oa])'
   # What a person is in a document: "la paciente Fermina Aldecoa"
   ROLES: '(?i:titular|paciente|trabajador|trabajadora|emplead[oa]|firmante|testigo|beneficiari[oa]|solicitante|arrendador|arrendadora|arrendatari[oa]|inquilin[oa]|representante|abogad[oa]|procurador|procuradora|gestor|gestora|demandante|demandad[oa]|asegurad[oa]|tutor|tutora|alumn[oa]|heredero|heredera|deudor|deudora|acreedor|acreedora|denunciante|denunciad[oa]|propietari[oa]|comprador|compradora|vendedor|vendedora|avalista|apoderad[oa]|administrador|administradora)'
+  # Between two digits of a number, in the same column
+  # (written so that there is only one way to match a space: with two, it takes exponential time)
+  SEP: '(?:[^\S\u2003\n]?[.·•/''’_-][^\S\u2003\n]?|[^\S\u2003\n])?'
   # Digits written as words: "seis cero cero"
   DIGIT_WORD: '(?:cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)'
+  # Any number up to 999 in words, for phones read in groups: "seiscientos doce"
+  NUMBER_WORD: '(?:{{DIGIT_WORD}}|diez|once|doce|trece|catorce|quince|dieci[a-zé]+|veint[a-zéó]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|(?:dos|tres|cuatro|seis|ocho)cientos|quinientos|setecientos|novecientos)'
   DAY_WORD: '(?:uno|primero|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciséis|diecisiete|dieciocho|diecinueve|veinte|veintiuno|veintidós|veintitrés|veinticuatro|veinticinco|veintiséis|veintisiete|veintiocho|veintinueve|treinta|treinta\s+y\s+uno)'
   YEAR: '(?:\d{4}|(?:mil\s+novecientos|dos\s+mil)(?:\s+(?:y|{{DAY_WORD}}|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa))*)'
   # The other languages of a Spanish document
@@ -140,7 +145,7 @@ definitions:
   # to be a name
   STREET_COMMON: '(?i:plaza|paseo|camino|ronda|rambla|glorieta|pasaje|alameda|cuesta|bajada|subida|barrio|barriada|partida|estrada)(?=\s+(?i:(?:de|del|do|da|dels?)\s+(?:(?:la|las|el|los)\s+)?)?[{{UPPER}}])'
   # Rest of an address after the number: staircase, floor, door, unit...
-  ADDRESS_TAIL: '(?:\s*[,-]?\s*(?:(?i:esc(?:alera)?\.?|portal|bloque|blq\.?|piso|planta|puerta|pta\.?|nave|parcela|local|km\.?)\s*[0-9A-Z]{1,4}\b|\d{1,2}\s*\.?[ºª°](?:\s*(?:[A-Z]\b|(?i:izq(?:uierda|da)?|dcha|dch|derecha|centro|ctro)\b\.?))?|(?i:bajo|entresuelo|ático|atico|izquierda|izqda\.|izq\.|derecha|dcha\.|dch\.)(?![\w{{LOWER}}])))*'
+  ADDRESS_TAIL: '(?:\s*[,-]?\s*(?:(?i:esc(?:alera)?\.?|portal|bloque|blq\.?|piso|planta|puerta|pta\.?|nave|parcela|local|km\.?)\s*(?:[0-9A-Z]{1,4}\b|(?i:izq|izd|dch|der)\w*\.?)|\d{1,2}\s*\.?[ºª°](?:\s*(?:[A-Z]\b|(?i:izq(?:uierda|da)?|dcha|dch|derecha|centro|ctro)\b\.?))?|(?i:bajo|entresuelo|ático|atico|izquierda|izqda\.|izq\.|derecha|dcha\.|dch\.)(?![\w{{LOWER}}])))*'
 
 # -----------------------------------------------------------------------------
 # Word lists (escaped and matched as whole words, case-sensitive)
@@ -235,6 +240,12 @@ patterns:
     regex: '(?i:\b(?:contraseñ?a|contrasenya|contrasinal|password|passwd|passphrase|pwd|pass|psw|secret(?:[ _-]?key)?|client[ _-]?secret|api[ _-]?key|access[ _-]?key|access[ _-]?token|auth[ _-]?token|private[ _-]?key|token|(?<!palabra )(?<!palabras )clave)(?:\s+(?:de|del|para|en|of)(?:\s+(?:la|el|los|las))?\s+\w{1,30}){0,2}["'']?\s*[:=]\s*)(?:"(?P<v>[^"\n]{3,200})"|''(?P<v2>[^''\n]{3,200})''|(?P<v3>(?!\[[A-Z_]+_\d+\])[^\s"'',;]\S{1,198}[^\s"'',;.)\]}]))'
   - type: CLAVE          # "la contraseña es Abc123!": it has to look like one ("la contraseña es obligatoria")
     regex: '(?i:\b(?:contraseñ?a|contrasenya|password|passphrase|clave|pass|token)(?:\s+\w{1,30}){0,4}?\s+(?:es|era|is|será)\s+)["''«]?(?P<v>(?=\S{0,60}[\d!$%&*_#@?¿¡+=-]|\S{0,60}[{{LOWER}}][{{UPPER}}])[^\s"''«»,;]{3,200}[^\s"''«»,;.)])'
+  - type: CLAVE          # "la contraseña, Abc-123": without a verb it has to look like one even more
+    regex: '(?i:\b(?:contraseñ?a|contrasenya|contrasinal|password|passwd|pass|pwd|clave)\b)[,]?\s+["''«]?(?P<v>(?!\[[A-Z_]+_\d+\])(?=\S*\d)(?=\S*[A-Za-z])(?=\S*[!$%&*_#@?+=-]|\S*[{{LOWER}}]\S*[{{UPPER}}]|\S*[{{UPPER}}]\S*[{{LOWER}}])[^\s"''«»,;]{5,200}[^\s"''«»,;.)])'
+  - type: CLAVE          # "Authorization: Basic dXNlcjpwYXNz"
+    regex: '\b(?i:authorization\s*[:=]\s*(?:basic|bearer|token|apikey)|bearer)\s+(?P<v>[A-Za-z0-9+/._~-]{8,2000}={0,2})'
+  - type: CLAVE          # one-time codes: "código 402 118 por SMS", "el código del SMS es 402118"
+    regex: '(?i:\bc[óo]digo\b)(?=[^.\n]{0,60}\b(?i:sms|whatsapp|verificaci[óo]n|acceso|confirmaci[óo]n|un\s+solo\s+uso)\b)[^.\n\d]{0,40}(?P<v>\d{3}[\s-]?\d{3}|\d{4,8})(?![\w-])'
   - type: CLAVE          # "El PIN es 9041", "CVV 417"
     regex: '\b(?i:pin|puk|cvv2?|cvc2?|csc|c[óo]digo\s+(?:secreto|de\s+seguridad|de\s+verificaci[óo]n)|otp)\b(?:\s+(?:de|del|para)(?:\s+(?:la|el|mi|tu|su))?\s+\w{1,20})?\s*(?::|=|(?i:es|is))?\s*(?P<v>\d{3,8})(?!\w)'
   - type: CLAVE
@@ -242,22 +253,36 @@ patterns:
   # --- Online identifiers ---
   # The (?<!...) at the start of some patterns also keeps them fast in a long text without spaces
   - {type: EMAIL, regex: '(?<![\w.+-])[\w.+-]+(?:[''&][\w.+-]+){0,3}@[\w-]+(?:\.[\w-]+)+'}
+  - type: EMAIL          # "ana @ example . com", "ana(at)example(dot)com", "ana arroba example punto com"
+    regex: '(?i)(?<![\w.+-])[\w.+-]{1,64}(?:@|\s@\s|\s?[\[({<]\s?(?:at|arroba|@)\s?[\])}>]\s?|\s+arroba\s+)[\w-]{1,63}(?:(?:\.|\s\.\s|\s?[\[({<]\s?(?:dot|punto|\.)\s?[\])}>]\s?|\s+punto\s+)[\w-]{1,63}){0,4}(?:\.|\s\.\s|\s?[\[({<]\s?(?:dot|punto|\.)\s?[\])}>]\s?|\s+punto\s+)[a-z]{2,24}(?!\w)'
+  - type: URL            # profiles and chats without "https://": they carry a name or a phone
+    regex: '(?i:\b(?:linkedin\.com/(?:in|pub)|facebook\.com|instagram\.com|twitter\.com|x\.com|tiktok\.com|threads\.net|github\.com|t\.me|wa\.me|telegram\.me)/)[\w@.%+/-]*[\w/]'
   - {type: URL, regex: '\b(?:https?://|www\.)[^\s,;()<>]+[^\s,;.()<>]'}
-  - {type: USUARIO, regex: '(?<![\w.@])@[A-Za-z0-9_]{3,30}\b'}                  # social media handle
+  - {type: USUARIO, regex: '(?<![\w.@])@[A-Za-z0-9_][A-Za-z0-9_.]{1,28}[A-Za-z0-9_]\b'}                  # social media handle
   - {type: IP, regex: '\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b'}
   - {type: MAC, regex: '\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b'}
   - {type: COORDENADAS, regex: '-?\b\d{1,2}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}\b'}     # GPS lat, lon
   - type: USUARIO        # "Usuario: mquintanilla84", "en Telegram, marisolqv84"
     regex: '(?i:\b(?:usuari[oa]|username|user|login|nick)\s*[:=]\s*|\b(?:telegram|instagram|twitter|tiktok|skype|discord|snapchat|twitch)\s*(?:[:,]|es|soy|como)?\s+)(?P<v>(?=[\w.-]*[\d_])[\w.-]{2,40}\w)'
+  - type: USUARIO        # "user ana, pass ..."
+    regex: '\b(?i:user|usuari[oa]|login)\s+(?P<v>[\w.@-]{3,60})(?=\s*[,;/]?\s*(?:(?i:y|and|con)\s+)?(?i:pass|password|passwd|pwd|contraseña|clave)\b)'
   # --- Financial ---
+  # With any case and separators, and the length of its country. Its control digits are checked
+  - type: IBAN
+    check: iban
+    regex: '(?i)(?<![A-Z0-9])(?:(?:MT)(?:{{SEP}}[0-9]){2}(?:{{SEP}}[0-9A-Z]){27}|(?:CY|HU|MA|PL)(?:{{SEP}}[0-9]){2}(?:{{SEP}}[0-9A-Z]){24}|(?:FR|GR|IT|MC|SM)(?:{{SEP}}[0-9]){2}(?:{{SEP}}[0-9A-Z]){23}|(?:PT)(?:{{SEP}}[0-9]){2}(?:{{SEP}}[0-9A-Z]){21}|(?:AD|CZ|ES|RO|SE|SK)(?:{{SEP}}[0-9]){2}(?:{{SEP}}[0-9A-Z]){20}|(?:BG|DE|GB|IE)(?:{{SEP}}[0-9]){2}(?:{{SEP}}[0-9A-Z]){18}|(?:CH|HR|LV)(?:{{SEP}}[0-9]){2}(?:{{SEP}}[0-9A-Z]){17}|(?:AT|EE|LT|LU)(?:{{SEP}}[0-9]){2}(?:{{SEP}}[0-9A-Z]){16}|(?:SI)(?:{{SEP}}[0-9]){2}(?:{{SEP}}[0-9A-Z]){15}|(?:DK|FI|NL)(?:{{SEP}}[0-9]){2}(?:{{SEP}}[0-9A-Z]){14}|(?:BE)(?:{{SEP}}[0-9]){2}(?:{{SEP}}[0-9A-Z]){12}|(?:NO)(?:{{SEP}}[0-9]){2}(?:{{SEP}}[0-9A-Z]){11})(?![A-Z0-9])'
   - {type: IBAN, regex: '\b[A-Z]{2}\d{2}(?:[\s-]?[A-Z0-9]{4}){4,7}(?:[\s-]?(?=[A-Z]{0,2}\d)[A-Z0-9]{1,3})?\b'}
-  - {type: BIC, regex: '(?i:bic|swift)\s*:?\s*(?P<v>[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b'}
+  - {type: BIC, regex: '(?i:\bbic|\bswift|c[óo]digo\s+(?:del\s+)?banco)(?:/(?i:bic|swift))?\s*(?:(?i:es)\s)?:?\s*(?P<v>[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b'}
   - {type: TARJETA, regex: '\b(?:\d{4}[\s-]?){3}\d{4}\b'}                      # credit/debit card
+  - {type: TARJETA, regex: '(?<![\w*•])(?:[*•xX#]{4}[\s-]?){1,3}\d{4}\b'}          # "**** 1234"
+  - type: TARJETA        # the expiry date next to its number: "4111 1111 1111 1111 (09/29"
+    regex: '\d{4}[\s,(]{1,3}(?i:cad\.?|exp\.?)?\s?(?P<v>(?:0[1-9]|1[0-2])/\d{2})(?![\d/])'
   - {type: CUENTA, regex: '\b\d{4}[\s-]?\d{4}[\s-]?\d{2}[\s-]?\d{10}\b'}       # old 20-digit account
   - {type: CUENTA, regex: '(?i:\b(?:cuenta|tarjeta|iban)\b[^.\n\d]{0,25}\b(?:termina|acaba|terminad[oa]|acabad[oa])\s+(?:en|por)\s+)(?P<v>\d{3,4})(?!\w)'}
   # --- Social security ---
   - type: TARJETA_SANITARIA
     regex: '(?i:tarjeta\s+sanitaria|\bT\.?S\.?I\.?|\bCIP\b|\bCIPA\b|\bSIP\b)(?:\s+(?i:individual|europea))?\s*(?i:n[ºo°]\.?)?\s*:?\s*(?P<v>(?=(?:[A-Z]*\d){5})[A-Z0-9]{8,24})(?!\w)'
+  - {type: TARJETA_SANITARIA, regex: '\b[A-Z]{4}\d{10,12}\b'}                      # four letters and the date of birth
   - {type: NSS, regex: '(?<![\dA-Z/])\d{2}[/\s-]?\d{8}[/\s-]?\d{2}(?![\d/])'}      # affiliation number
   - {type: CCC, regex: '(?<![\dA-Z/])\d{2}[/\s-]?\d{7}[/\s-]?\d{2}(?![\d/])'}      # employer account code
   # --- Identity documents ---
@@ -266,12 +291,21 @@ patterns:
   - {type: DNI, regex: '(?<![\w.,-])(?:[XYZ]|\d)(?:[ |\u2003]{1,4}\d){7}[ |\u2003]{1,4}[A-HJ-NP-TV-Z](?!\w)'}   # one digit in each box
   - type: DNI            # read aloud: "el DNI es nueve siete cinco..."
     regex: '(?i:\b(?:dni|nif|nie|documento)\b[^.\d]{0,25}?)(?P<v>\b(?i:{{DIGIT_WORD}})(?:[\s,-]+(?i:{{DIGIT_WORD}})){5,8}(?:[\s,]+(?:(?i:letra|y\s+la\s+letra)\s+)?[A-Za-z](?!\w))?)(?!\w)'
+  # A DNI or NIE with any separators, if its letter is right
+  - type: DNI
+    check: dni
+    regex: '(?<!\w)(?<!\d[.,/-])\d(?:{{SEP}}\d){7}(?:{{SEP}}[A-Z]|[-/.]?[a-z])(?!\w)'
+  - type: NIE
+    check: dni
+    regex: '(?i)(?<!\w)[XYZ](?:{{SEP}}\d){7}{{SEP}}[A-Z](?!\w)'
   - {type: DNI, regex: '\b\d{8}[\s-]?[A-HJ-NP-TV-Z]\b'}
   - {type: DNI, regex: '\b\d{1,2}\.\d{3}\.\d{3}[\s-]?[A-HJ-NP-TV-Z]\b'}            # 12.345.678-Z
   - {type: NIE, regex: '\b[XYZ][\s-]?\d{7}[\s-]?[A-HJ-NP-TV-Z]\b'}
   - {type: NIF, regex: '\b[KLM]\d{7}[A-Z]\b'}
   - {type: CIF, regex: '\b[ABCDEFGHJNPQRSUVW][\s-]?\d{7}[0-9A-J]\b'}
-  - {type: PASAPORTE, regex: '(?i:pasaporte|passport|passaport|pasaportea)\D{0,20}?(?P<v>[A-Z]{1,3}[ -]?\d{6,8}|\d{9})(?!\w)'}
+  - {type: PASAPORTE, regex: '(?i:pasaporte|passport|passaport|pasaportea)\D{0,20}?(?P<v>[A-Z]{1,3}[ -]?\d{6,8}|[A-Z]{2,3}[ -]?\d{3}[ -]\d{3}|\d{9})(?!\w)'}
+  - type: DNI            # number of the card itself, and foreign cards: "identity card CA00000AA"
+    regex: '(?i:carta\s+d[ei''’]\s?identi\w+|identity\s+card|soporte|documento\s+(?:de\s+identidad|extranjero))[^.\d\n]{0,30}?(?P<v>\b(?=[A-Z]*\d)[A-Z]{1,3}\d{5,7}[A-Z]{0,2})(?!\w)'
   - type: ID_EMPLEADO     # employee number after a context phrase
     regex: '(?i:n[ºo°]?\.?\s*(?:de\s+)?emplead[oa]|id\.?\s*(?:de\s+)?emplead[oa]|c[óo]digo\s+(?:de\s+)?emplead[oa]|legajo)\s*:?\s*(?P<v>[A-Z0-9][A-Z0-9-]{2,})'
   # --- Property and supply ---
@@ -280,6 +314,10 @@ patterns:
   - type: BASTIDOR       # chassis number of a vehicle: 17 characters without I, O or Q
     regex: '\b(?=[A-Z]*\d)(?=(?:\d*[A-Z]){3})(?=(?:[A-Z]*\d){4})[A-HJ-NPR-Z0-9]{17}\b|(?i:bastidor|\bVIN\b)\s*(?i:n[ºo°]\.?)?\s*:?\s*(?P<v>[A-Z0-9]{11,17})(?!\w)'
   - {type: COORDENADAS, regex: '(?:\d{1,3}\s?°\s*)?\d{1,2}(?:[.,]\d+)?\s?[''′’]\s*(?:\d{1,2}(?:[.,]\d+)?\s?(?:["″”]|'''')\s*)?[NSEWO]\b'}
+  - type: COORDENADAS    # "40,3441 N / 1,1069 O"
+    regex: '\b\d{1,2}[.,]\d{3,}\s?°?\s?[NS]\b\s?[,;/y]?\s?\d{1,3}[.,]\d{3,}\s?°?\s?[EWO]\b'
+  - type: IMEI           # number of a mobile phone, in any groups
+    regex: '\b(?i:imei)\b[^\d\n]{0,20}(?P<v>\d(?:[\s/.-]?\d){13,15})(?!\d)'
   # --- Codes of a case, a contract, a customer... (before phones and dates: a code may look like one) ---
   - type: REFERENCIA     # "Referencia: AB-2026-00123", "Expediente nº 2026/0123", "Contrato de suministro: C-0098"
     regex: '(?<!\w)(?i:{{CODE_LABELS}})\b\.?(?:\s+[{{LOWER}}]+){0,3}?\s*(?::|#|(?i:{{CODE_NUMBER}})\s*:?)\s*(?P<v>{{CODE}})'
@@ -291,6 +329,12 @@ patterns:
   - {type: MATRICULA, regex: '\b\d{4}[\s-]?[BCDFGHJKLMNPRSTVWXYZ]{3}\b'}         # 1234 BCD
   - {type: MATRICULA, regex: '\b[A-Z]{1,2}-\d{4}-[A-Z]{1,2}\b'}                  # M-1234-AB
   # --- Phones ---
+  - type: TELEFONO       # any separators, if it has the prefix: "(0034) 600·11·22·33"
+    regex: '(?<![\w/])(?:\(\s?)?(?:\+|00)34(?:\s?\))?{{SEP}}[6-9](?:{{SEP}}\d){8}(?!\w|[.,/-]\d)'
+  - {type: TELEFONO, regex: '(?<![\w/.,-])[6-9]\d{2}([·•/_])\d{3}\1\d{3}(?!\w|[.,/-]\d)'}
+  - {type: TELEFONO, regex: '(?<![\w/.,-])[6-9]\d{2}([·•/_])\d{2}\1\d{2}\1\d{2}(?!\w|[.,/-]\d)'}
+  # The letter O instead of a zero
+  - {type: TELEFONO, regex: '(?<!\w)(?=[\dOo\s.-]{0,10}[Oo])(?=(?:[Oo\s.-]{0,8}\d){3})[6-9][\dOo]{2}(?:[\s.-]?[\dOo]{3}){2}(?!\w)'}
   - {type: TELEFONO, regex: '(?<![\w/])(?:\+34[\s-]?|0034[\s-]?)?[6789]\d{2}(?:[\s.-]?\d{3}){2}(?![\w/])'}
   - {type: TELEFONO, regex: '(?<![\w/])(?:\+34[\s-]?|0034[\s-]?)?[6789]\d{2}(?:[\s.-]\d{2}){3}(?![\w/])'}
   - {type: TELEFONO, regex: '(?<![\w/])\+(?!34)\d{1,3}(?:[\s-]?\d{2,4}){2,5}(?![\w/])'}
@@ -307,7 +351,9 @@ patterns:
     regex: '\b(?:{{MONTHS_EN}}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?{{MONTHS_EN}}\.?,?\s+\d{4})\b'
   - {type: FECHA, regex: '(?i:\b(?:caduca|caducidad|vence|v[áa]lida\s+hasta|valid\s+thru|expires?|exp)\b)\D{0,12}?(?P<v>(?:0[1-9]|1[0-2])/(?:20)?\d{2})(?![\d/])'}
   # Somebody's phone read aloud: six digits or more in words
-  - {type: TELEFONO, regex: '(?i:\b{{DIGIT_WORD}}(?:[\s,.-]+{{DIGIT_WORD}}){5,14}\b)'}
+  - {type: TELEFONO, regex: '(?i:\b(?:{{NUMBER_WORD}}(?:\s+y)?[\s,.-]+){0,4}?{{DIGIT_WORD}}(?:[\s,.-]+{{DIGIT_WORD}}){5,14}\b)'}
+  # In groups. Two zeros make it a phone and not a quantity: "seiscientos doce, cero cero, cuarenta"
+  - {type: TELEFONO, regex: '(?i:\b(?=(?:{{NUMBER_WORD}}[\s,.-]+(?:y\s+)?){0,9}?cero[\s,.-]+(?:{{NUMBER_WORD}}[\s,.-]+(?:y\s+)?){0,9}?cero\b){{NUMBER_WORD}}(?:[\s,.-]+(?:y\s+)?{{NUMBER_WORD}}){3,14}\b)'}
   # --- People (with context) ---
   - type: PERSONA        # after a courtesy title: "la doctora Iturralde", "Mr. Alistair Penhaligon"
     regex: '(?<!\w){{COURTESY}}\s+{{NOT_A_POST}}(?P<v>{{FULL_NAME}})(?!\w)'
@@ -350,11 +396,21 @@ patterns:
     regex: '(?<![\w{{LOWER}}])(?i:el|la|los|las|un|una|su|sus|del|al|nuestr[oa])\s+(?P<v>(?:{{JOB_TITLES_STRICT}})(?![\w{{LOWER}}])(?:\s+(?:de|del|de la|de los)\s+[{{LOWER}}]+(?![\w{{LOWER}}])){0,2})'
   # --- Addresses and places ---
   - type: DOMICILIO      # street + number: "C/ Mayor, 10, 2º izq.", "Calle Real s/n", "Polígono X, nave 7"
-    regex: '(?P<v>(?:{{STREET}}|{{STREET_COMMON}})\s+(?:[\w{{LOWER}}{{UPPER}}''.-]+\s+){0,6}?(?:[\w{{LOWER}}{{UPPER}}''.-]+,?\s*)?(?:(?i:n[ºo°]\.?|núm\.|num\.|número|nave|parcela|km\.?)\s*)?(?:\d+\s?[A-Za-z]?(?![\w{{LOWER}}/])|(?i:s/n)){{ADDRESS_TAIL}})'
+    regex: '(?P<v>(?:{{STREET}}|{{STREET_COMMON}})\s+(?:[\w{{LOWER}}{{UPPER}}''.-]+\s+){0,6}?(?:[\w{{LOWER}}{{UPPER}}''.-]+,?\s*)?(?:(?i:n[ºo°]\.?|núm\.|num\.|número|nave|parcela|km\.?)\s*)?(?:\d+\s?[A-Za-z]?(?![\w{{LOWER}}/])|(?i:s/n))(?:\s?[-/]\s?\d{1,4}\b)?{{ADDRESS_TAIL}})'
   - type: DOMICILIO      # street without number after "domicilio en": "domicilio en Calle Mayor"
     regex: '(?i:domicili(?:o|ad[oa])(?:\s+(?:social|fiscal|actual|habitual))?(?:\s+en|\s*:)|direcci[óo]n\s*:|centro de trabajo\s*:|sede en)\s*(?P<v>(?:{{STREET}}|{{STREET_COMMON}})\s+(?:(?:de|del|de la|de los|la|el)\s+)?[{{UPPER}}][\w{{LOWER}}]*(?:\s+(?:(?:de|del|de la|de los|y)\s+)?(?!{{FORM_LABELS}})[{{UPPER}}][\w{{LOWER}}]*){0,4})'
   - type: DOMICILIO      # "apartado de correos 4172"
     regex: '(?i:\b(?:apartado\s+(?:de\s+correos|postal)|apdo\.?(?:\s+de\s+correos)?|P\.?\s?O\.?\s?Box))\s*(?i:n[ºo°]\.?)?\s*(?P<v>\d{1,6})(?!\w)'
+  - type: DOMICILIO      # a place on a road: "km 7,4 de la carretera A-9904", "N-340, km 12"
+    regex: '\b(?i:km\.?|kil[óo]metro|p\.?k\.?)\s*\d{1,4}(?:[.,]\d{1,3})?\s+de\s+la\s+(?:(?i:carretera|autov[íi]a|autopista|ctra\.?)\s+)?(?:[A-Z]{1,3}-?\d{1,4}|(?:de\s+)?{{PLACE}})|\b[A-Z]{1,3}-\d{1,4},?\s+(?i:km\.?|kil[óo]metro|p\.?k\.?)\s*\d{1,4}(?:[.,]\d{1,3})?\b'
+  - type: DOMICILIO      # a house in the country, that has a name instead of a street
+    regex: '(?<!\w)(?:Mas|Mas[íi]a|Cortijo|Caser[íi]o|Pazo|Alquer[íi]a)\s+(?:de|del|d[''’])\s?(?:(?:la|las|les|los|el|els)\s+)?{{PLACE}}'
+  - type: DOMICILIO      # German: "Beispielstraße 12, 10999 Berlin"
+    regex: '(?<!\w)[{{UPPER}}][\w-]*(?:\s?[Ss]tra(?:ß|ss)e|\s?[Ss]tr\.|weg|platz|gasse|allee)\s+\d{1,4}\s?[a-z]?\b(?:,\s*\d{4,5}\s+{{PLACE}})?'
+  - type: DOMICILIO      # French: "12 rue de l'Exemple, 75000 Paris"
+    regex: '(?<!\w)\d{1,4}\s?(?:bis|ter)?,?\s+(?i:rue|avenue|boulevard|bd|chemin|impasse|all[ée]e|quai|route)\s+(?:(?:de|du|des|la|le|les|l[''’]|d[''’])\s?){0,3}[{{UPPER}}][\w''’-]*(?:\s+(?:(?:de|du|des|la|le)\s+)?[{{UPPER}}][\w''’-]*){0,4}(?:,\s*\d{4,5}\s+{{PLACE}})?'
+  - type: DOMICILIO      # Italian and Portuguese: "Via Esempio 4, 00100 Roma", "Rua do Exemplo, 8"
+    regex: '(?<!\w)(?:Via|Viale|Piazza|Corso|Vicolo|Rua|Travessa|Largo|Praceta)\s+(?:(?:d[aeio]s?|del|della|dei|delle)\s+)?[{{UPPER}}][\w''’]*(?:\s+(?:(?:d[aeio]s?|del|della)\s+)?[{{UPPER}}][\w''’]*){0,4},?\s+(?:n[.º]?\s?)?\d{1,4}\b(?:,\s*\d{4,5}(?:-\d{3})?\s+{{PLACE}})?'
   - type: DOMICILIO      # "221B Example Street"
     regex: '\b\d{1,5}[A-Z]?\s+(?:[A-Z][\w''’-]+\s+){1,3}(?:Street|Road|Avenue|Lane|Drive|Square|Court|Terrace|Gardens|Boulevard|Crescent|Way)\b'
   - {type: LUGAR, regex: '\b(?:Street|Road|Avenue|Lane|Drive|Square),\s+(?P<v>{{PLACE}})'}

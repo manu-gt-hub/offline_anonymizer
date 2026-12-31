@@ -17,27 +17,28 @@ The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different l
 | Type | Examples | How |
 |---|---|---|
 | `PERSONA` | `D. Javier Ortega Ruiz`, `Fdo.: …`, `Nombre: …`, `Marta Ruiz Navarro`, `LAURA MARTÍNEZ GÓMEZ`, `Pedro Sánchez`, `J. Ortega`, `Sonia` | Titles and signatures; labels such as `Nombre:` or `Contacto de emergencia:`; first-name list followed by capitalized words; capitalized word + surname list; initials + surname; known first names alone; then propagation of every name part |
-| `CLAVE` | API keys and private keys, `contraseña: Verano-2026!`, `la clave es …`, `El PIN es 7306`, `CVV 582`, `postgres://user:password@host` | Format; for the rest, the word before it. After "es" it has to look like a password (a digit, a sign or mixed case) |
-| `DNI` | `12345678Z`, `12.345.678-Z`, `12345678 z`, one digit in each box, in words (`el DNI es uno dos tres…`) | Format; Presidio also checks the letter |
-| `NIE` | `Y2345678W` | Format |
+| `CLAVE` | API keys and private keys, `contraseña: Verano-2026!`, `la clave es …`, `El PIN es 7306`, `CVV 582`, `código 402 118 por SMS`, `Authorization: Basic …`, `postgres://user:password@host` | Format; for the rest, the word before it. After "es" it has to look like a password (a digit, a sign or mixed case) |
+| `DNI` | `12345678Z`, `12.345.678-Z`, `12345678 z`, any groups (`4177 2056 P`), one digit in each box, in words (`el DNI es uno dos tres…`), `identity card AX12345BC` | Format. With unusual separators, only if the letter is right |
+| `NIE` | `Y2345678W`, `Y/2345678/W` | Format. With unusual separators, only if the letter is right |
 | `NIF` | `K1234567L` (K/L/M) | Format |
 | `CIF` | `B87654321` | Format |
 | `PASAPORTE` | `pasaporte PAB123456`, `passport 512345678`, the lines `P<ESPRUIZ<<MARTA<<<` at its foot | Context + format |
-| `TARJETA_SANITARIA` | `Tarjeta sanitaria BBBB910314QT0012` | Context + format |
+| `TARJETA_SANITARIA` | `Tarjeta sanitaria BBBB910314QT0012`, four letters and 10 to 12 digits | Context + format |
 | `CATASTRO` / `CUPS` / `BASTIDOR` | `9872023VH5797S0001WX`, `ES0021…`, `bastidor VF1AB000812345678` | Format |
 | `REFERENCIA` | `Referencia: AB-2026-00123`, `Expediente nº 2026/0123`, `Nº de cliente: 4471`, `código de contrato C-0098` | Context (reference, case, contract, policy, invoice, order, customer…) + a code of three characters or more with a digit; then propagation |
 | `ID_EMPLEADO` | `nº de empleado EMP-0042` | Context |
 | `NSS` | `28/12345678/90` | Format |
 | `CCC` | `28/1234567/89` | Format |
-| `IBAN` / `BIC` / `CUENTA` / `TARJETA` | `ES91 2100 …`, `BIC CAIXESBBXXX`, 20-digit account, 16-digit card | Format (BIC needs context) |
-| `TELEFONO` | `654 321 987`, `+34 912 345 678`, `699 12 34 56`, foreign `+44 …`, in words (`seis uno uno…`) | Format |
-| `EMAIL` / `URL` / `USUARIO` | `ana@example.com`, `www.x.es/path`, `@handle` | Format |
-| `IP` / `MAC` / `COORDENADAS` | `192.168.10.45`, `00:1A:2B:3C:4D:5E`, `40.4203, -3.6773` | Format |
+| `IBAN` / `BIC` / `CUENTA` / `TARJETA` | `ES91 2100 …`, `BIC CAIXESBBXXX`, 20-digit account, 16-digit card and the expiry date next to it, `**** 1881` | Format (BIC needs context). An IBAN of 34 countries is also found with any case and separators, if its control digits are right |
+| `TELEFONO` | `654 321 987`, `+34 912 345 678`, `699 12 34 56`, foreign `+44 …`, `611·000·422`, `61O OOO 422` (letters O), in words (`seis uno uno…`, `seiscientos once, cero cero…`) | Format |
+| `EMAIL` / `URL` / `USUARIO` | `ana@example.com`, `ana @ mail . example`, `ana(at)mail(dot)example`, `www.x.es/path`, `wa.me/34611…`, `@handle` | Format |
+| `IP` / `MAC` / `COORDENADAS` | `192.168.10.45`, `00:1A:2B:3C:4D:5E`, `40.4203, -3.6773`, `41,1234 N, 2,1234 E` | Format |
+| `IMEI` | `IMEI 49-015420-323751-8` | Context + format |
 | `MATRICULA` | `4821 KLM`, `M-4521-ZX` | Format |
 | `NACIMIENTO` | `fecha de nacimiento 14/03/1991`, `nacida el 2 de mayo de 1990` | Context + date |
 | `FECHA` | `14/03/1991`, `2026-11-12`, `3 de noviembre de 2026`, `noviembre de 2026`, `diecisiete de marzo de 1984`, `March 3rd, 1979`, date cells | Format |
 | `EDAD` / `NACIONALIDAD` / `ESTADO_CIVIL` | `35 años de edad`, `nacionalidad española`, `estado civil soltera` | Context |
-| `DOMICILIO` | `Calle de Alcalá 145, 4º A`, `C/ Mayor, 10, 2º izq.`, `c/ de la Paz nº 14, bajo`, `Calle Real s/n`, `Avda. de América, 33 - 5º D`, `Polígono Industrial Las Fuentes, nave 7`, `Calle Gran Vía 28, Esc. 2, 4º Dcha.`, `Rambla …`, `Rúa …` | Street type (any case) + number or `s/n` (comma allowed) + staircase/floor/door/unit; street without number after `domicilio en`, `Dirección:`, `Centro de trabajo:`, `sede en` |
+| `DOMICILIO` | `Calle de Alcalá 145, 4º A`, `C/ Mayor, 10, 2º izq.`, `c/ de la Paz nº 14, bajo`, `Calle Real s/n`, `Avda. de América, 33 - 5º D`, `Polígono Industrial Las Fuentes, nave 7`, `Calle Gran Vía 28, Esc. 2, 4º Dcha.`, `Rambla …`, `Rúa …`, `km 12,5 de la carretera N-9340`, `Cortijo de la Umbría`, `Lindenallee 7, 10999 Berlin`, `8 avenue des Tilleuls`, `Via dei Tigli 4` | Street type (any case) + number or `s/n` (comma allowed) + staircase/floor/door/unit; street without number after `domicilio en`, `Dirección:`, `Centro de trabajo:`, `sede en` |
 | `CP` | `28009 Madrid`, `C.P. 28009` | Format + context |
 | `LUGAR` | `Madrid`, `En Sevilla, a …`, `nacida en Granada`, city after a postal code | Location list + context |
 | `CARGO` | `Director de Recursos Humanos`, `Oficial de 1ª`, `categoría profesional: Peón especialista`, `como camarero de sala`, `puesto: Mozo de almacén`, `puesto de dependiente`, `la jefa de sala` | Job-title and trade words (`JOB_TITLES`, capitalized anywhere, any case after `como`, `categoría`, `puesto`, `en calidad de`…); any words after an explicit `categoría`/`puesto`/`profesión` phrase until a punctuation mark, a form label or a linking word; lower-case titles that are never adjectives (`JOB_TITLES_STRICT`) after an article or possessive |

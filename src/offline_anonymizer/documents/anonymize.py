@@ -50,6 +50,7 @@ from offline_anonymizer.documents.formats import (
 )
 from offline_anonymizer.names import NameFinder
 from offline_anonymizer.pii import (
+    Glyph,
     Labeler,
     Layout,
     Match,
@@ -79,11 +80,11 @@ NEUTRAL_DATE = dt.datetime(2000, 1, 1)
 # ---------------------------------------------------------------------------
 # PDF
 # ---------------------------------------------------------------------------
-def _match_rects(match: Match, words) -> list[pymupdf.Rect]:
+def match_rects(match: Match, words) -> list[pymupdf.Rect]:
     """Rectangles (one per line) covering the text span [start, end)."""
     rects: list[pymupdf.Rect] = []
-    for rect, text, start, end in words:
-        if end <= match.start or start >= match.end:
+    for rect, text, start, end, glyphs in words:
+        if glyphs or end <= match.start or start >= match.end:
             continue
         r = pymupdf.Rect(rect)
         n = max(len(text), 1)
@@ -96,6 +97,47 @@ def _match_rects(match: Match, words) -> list[pymupdf.Rect]:
         else:
             rects.append(r)
     return rects
+
+
+def _once(matches: list[Match], words) -> list[tuple[Match, list[pymupdf.Rect]]]:
+    """Each match with its rectangles. A paragraph next to another column is read twice (see
+    `pdf_page_text`): of the matches in the same place, the longest stays."""
+    kept: list[tuple[Match, list[pymupdf.Rect]]] = []
+    done: list[pymupdf.Rect] = []
+    for m in sorted(matches, key=lambda m: m.start - m.end):
+        rects = match_rects(m, words)
+        if not rects or not all(any((r + (1, 1, -1, -1)) in d for d in done) for r in rects):
+            kept.append((m, rects))
+            done += rects
+    return sorted(kept, key=lambda k: k[0].start)
+
+
+def _match_glyphs(match: Match, words) -> list[Glyph]:
+    """The letters of a match in slanted text."""
+    return [g for _, _, start, _, glyphs in words for i, g in enumerate(glyphs)
+            if match.start <= start + i < match.end]
+
+
+def _spot(glyph: Glyph, others: list[pymupdf.Rect]) -> pymupdf.Rect:
+    """A point of a slanted letter to redact it with. A redaction takes out every letter that it
+    touches, and the box of a slanted one covers the lines around it: a watermark would leave holes
+    in the text that it crosses. So the point is, if there is one, where there is no other text."""
+    box = pymupdf.Rect(glyph.box)
+    near = [r for r in others if r.intersects(box)]
+    # From the centre outwards, every point or so
+    xs, ys = (sorted((start + length * n / parts for n in range(1, parts)), key=lambda v: abs(v - middle))
+              for start, length, middle in ((box.x0, box.width, (box.x0 + box.x1) / 2),
+                                            (box.y0, box.height, (box.y0 + box.y1) / 2))
+              for parts in [min(max(int(length), 4), 60)])
+    spots = [pymupdf.Rect(x - 0.1, y - 0.1, x + 0.1, y + 0.1) for y in ys for x in xs]
+    return next((s for s in spots if not any(r.intersects(s) for r in near)), spots[0])
+
+
+def _draw_slanted_label(page: pymupdf.Page, glyph: Glyph, label: str):
+    """Along the text that it replaces, without a background: it may cross other lines."""
+    start, (cos, sin) = pymupdf.Point(glyph.origin), glyph.direction
+    page.insert_text(start, label, fontname="helv", fontsize=LABEL_SIZE, color=(0.15, 0.15, 0.15),
+                     morph=(start, pymupdf.Matrix(cos, -sin, sin, cos, 0, 0)))
 
 
 def _edges(page: pymupdf.Page) -> list[pymupdf.Rect]:
@@ -189,7 +231,7 @@ def _scrub_pdf(doc: pymupdf.Document, remove_images: bool):
                 doc.update_stream(xref, MARKED_CONTENT.sub(rb"\1 BMC", stream))
 
 
-def _only_what_is_seen(doc: pymupdf.Document) -> pymupdf.Document:
+def only_what_is_seen(doc: pymupdf.Document) -> pymupdf.Document:
     """The document without the text that a reader does not show but the file keeps: cropped or
     out of the page. Layers are dissolved: their text stays in the page, also if it was turned
     off, so it is read and anonymized like the rest."""
@@ -238,7 +280,7 @@ def _drop_unknown_entries(doc: pymupdf.Document) -> None:
 
 
 def anonymize_pdf(src: Path, dst: Path, rules: Rules) -> tuple[Counter, list[str]]:
-    doc = _only_what_is_seen(pymupdf.open(src))
+    doc = only_what_is_seen(pymupdf.open(src))
     pages = [pdf_page_text(p) for p in doc]
     warnings = []
     for n, page in enumerate(doc, start=1):
@@ -253,10 +295,15 @@ def anonymize_pdf(src: Path, dst: Path, rules: Rules) -> tuple[Counter, list[str
     # Second pass: redact.
     labeler = Labeler()
     for page, (text, words) in zip(doc, pages, strict=True):
-        pending = []
-        for m in detect(text, rules, known):
+        pending, slanted = [], []
+        level = [w[0] for w in words if not w[4]]
+        for m, rects in _once(detect(text, rules, known), words):
+            glyphs = _match_glyphs(m, words)
             label = labeler.label(m.kind, m.key)
-            rects = _match_rects(m, words)
+            for g in glyphs:
+                page.add_redact_annot(_spot(g, level), fill=False)
+            if glyphs:
+                slanted.append((glyphs[0], label))
             for r in rects:
                 page.add_redact_annot(r, fill=(1, 1, 1))
             if rects:
@@ -265,6 +312,8 @@ def anonymize_pdf(src: Path, dst: Path, rules: Rules) -> tuple[Counter, list[str
         page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_PIXELS,
                               graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
         _draw_labels(page, pending, edges)
+        for glyph, label in slanted:
+            _draw_slanted_label(page, glyph, label)
 
     _scrub_pdf(doc, rules.pdf_remove_images)
     _drop_unknown_entries(doc)

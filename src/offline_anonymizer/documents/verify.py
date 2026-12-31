@@ -28,6 +28,8 @@ import re
 import shutil
 import sys
 import zipfile
+from collections import Counter
+from itertools import compress
 from pathlib import Path
 
 import pymupdf
@@ -35,6 +37,7 @@ from openpyxl import Workbook
 
 from offline_anonymizer.characters import compose
 from offline_anonymizer.dictionary import Dictionary, add_options
+from offline_anonymizer.documents.anonymize import match_rects, only_what_is_seen
 from offline_anonymizer.documents.formats import (
     DATA_DIR,
     PDF_EXT,
@@ -50,6 +53,7 @@ from offline_anonymizer.documents.formats import (
 from offline_anonymizer.pii import (
     LABEL_ANYWHERE,
     LABEL_RE,
+    PARAGRAPH,
     Labeler,
     Layout,
     Match,
@@ -117,13 +121,40 @@ def _hidden_pdf_text(doc: pymupdf.Document) -> list[str]:
     return errors
 
 
+def _lost_words(source: Path, staged_words: list[list[str]], rules: Rules) -> int:
+    """How many words that are not data were in the source and are not in the output: a redaction
+    may take out what is next to a value."""
+    lost = 0
+    with only_what_is_seen(pymupdf.open(source)) as doc:
+        # Before taking out the fields: a name in one of them is hidden everywhere
+        known = build_known([m for p in doc for m in detect(pdf_page_text(p)[0], rules)], rules)
+        for page in doc:
+            for extra in [*page.annots(), *page.widgets()]:
+                page.delete_widget(extra) if isinstance(extra, pymupdf.Widget) else page.delete_annot(extra)
+        pages = [pdf_page_text(p) for p in doc]
+        # In a tagged PDF the text that is read may not be the one that is seen, and only that stays
+        replaced = [b"/ActualText" in p.read_contents() for p in doc]
+    for (text, words), staged in compress(zip(pages, staged_words, strict=True),
+                                                [not r for r in replaced]):
+        once = len(text.split(PARAGRAPH)[0])  # the paragraphs that come twice are after it
+        # The places of what is hidden, also in the second time that a paragraph comes
+        hidden = [r for m in detect(text, rules, known) for r in match_rects(m, words)]
+        # Not the slanted ones: a watermark may lose the letters that are under a value
+        kept = Counter(w for r, w, start, _, glyphs in words
+                       if start < once and not glyphs and re.search(r"\w\w", w)
+                       and not any(r.intersects(h) for h in hidden))
+        lost += (kept - Counter(LABEL_ANYWHERE.sub(" ", " ".join(staged)).split())).total()
+    return lost
+
+
 def verify_pdf(path: Path, source: Path | None, rules: Rules) -> list[str]:
     errors: list[str] = []
     with pymupdf.open(path) as doc:
-        texts = []
+        texts, words = [], []
         for n, page in enumerate(doc, start=1):
-            text = pdf_page_text(page)[0]
+            text, found = pdf_page_text(page)
             texts.append(text)
+            words.append([w[1] for w in found if w[2] < len(text.split(PARAGRAPH)[0])])
             if any(not page.rect.intersects(w[:4])
                    for w in page.get_text("words", clip=pymupdf.INFINITE_RECT())):
                 errors.append(f"page {n}: text outside the visible page")
@@ -156,6 +187,8 @@ def verify_pdf(path: Path, source: Path | None, rules: Rules) -> list[str]:
             originals = _text_values([pdf_page_text(p)[0] for p in src_doc], rules)
         for v in _leftovers(originals, " ".join(texts), rules):
             errors.append(f"original value still present: '{mask(v)}'")
+        if lost := _lost_words(source, words, rules):
+            errors.append(f"{lost} word(s) that are not sensitive are missing")
     return errors
 
 

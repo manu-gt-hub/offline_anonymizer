@@ -13,6 +13,11 @@ Entry format:
 
 ---
 
+## 2026-12-31 — Text taken out by a watermark, and formats written loosely
+**Done:** a second hard PDF, with other invented data. (1) A slanted value, such as a name in a watermark, was redacted with the rectangle around it, which took out the lines that it crosses, and `verify` did not see it. Now it is redacted letter by letter, and `verify` rejects a PDF that lost words that are not data. (2) `DNI`, `NIE` and `IBAN` with any separators, if their control digits are right (`check` in `rules.yaml`), and phones, emails, addresses (also of other countries), passwords, codes, cards and `IMEI` (new type) in more formats. (3) A value split between two lines of a column of a PDF: its paragraphs are read again on their own.
+**Verified:** `bash scripts/check.sh` on Linux. The two hard PDFs pass `verify`; in the new one, 45 of 204 values are still seen, whole or in part (80 before, in a copy without the watermark, because the original was rejected). Not tested with real documents.
+**Next / open questions:** what is left is mostly uncommon names, places without a clue, ages without "tiene" and case numbers. A DNI without its letter and without the word DNI is not found. Health data and indirect clues are not looked for.
+
 ## 2026-12-31 — Names, passwords and hidden text that got through
 **Done:** a hard PDF, all invented, showed what was missed. (1) Names: long lists (`names.txt`, `people.py`), after a title, a relative or a role, in lower case, `SURNAMES, NAME`, letters of another alphabet or apart. (2) `CLAVE`: passwords, PIN, CVV and the user and password of a database address. (3) Text of the colour of its background is taken out of a PDF. (4) ID cards in boxes or in words, chassis number, land registry, passport lines, health card, phones and dates in words, vertical text. (5) False positives: "la ronda 3" is not an address, and two columns of a table are not joined. New `tests/benchmark.py`, which `names.yml` also runs with GLiNER.
 **Verified:** `bash scripts/check.sh` on Linux. Benchmark with uncommon names, before and now: 11 and 63 of 97 words hidden, 5 and 4 of 20 texts without data changed, 0.02 and 0.11 s a page. Not tested with real documents.

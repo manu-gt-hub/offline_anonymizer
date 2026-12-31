@@ -40,7 +40,7 @@ def kinds(text, known=None):
     ("Referencia: AB-2026-00123", "REFERENCIA", "AB-2026-00123"),
     ("REFERENCIA AB-2026-00123 Vigo", "REFERENCIA", "AB-2026-00123"),
     ("Ref.: A/123.45", "REFERENCIA", "A/123.45"),
-    ("Referencia catastral: 1234567AB1234C0001DE", "REFERENCIA", "1234567AB1234C0001DE"),
+    ("Referencia catastral: 1234567AB1234C0001DE", "CATASTRO", "1234567AB1234C0001DE"),
     ("el expediente 2026/0123 sigue abierto", "REFERENCIA", "2026/0123"),
     ("Expediente nº 417.", "REFERENCIA", "417"),
     ("Expte. EXP-12-10-2026", "REFERENCIA", "EXP-12-10-2026"),

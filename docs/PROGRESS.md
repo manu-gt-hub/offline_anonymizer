@@ -13,6 +13,11 @@ Entry format:
 
 ---
 
+## 2026-12-31 — Names, passwords and hidden text that got through
+**Done:** a hard PDF, all invented, showed what was missed. (1) Names: long lists (`names.txt`, `people.py`), after a title, a relative or a role, in lower case, `SURNAMES, NAME`, letters of another alphabet or apart. (2) `CLAVE`: passwords, PIN, CVV and the user and password of a database address. (3) Text of the colour of its background is taken out of a PDF. (4) ID cards in boxes or in words, chassis number, land registry, passport lines, health card, phones and dates in words, vertical text. (5) False positives: "la ronda 3" is not an address, and two columns of a table are not joined. New `tests/benchmark.py`, which `names.yml` also runs with GLiNER.
+**Verified:** `bash scripts/check.sh` on Linux. Benchmark with uncommon names, before and now: 11 and 63 of 97 words hidden, 5 and 4 of 20 texts without data changed, 0.02 and 0.11 s a page. Not tested with real documents.
+**Next / open questions:** uncommon names with no clue are still missed: see what GLiNER adds in the output of `names.yml`.
+
 ## 2026-12-31 — Labels of one size, text that moved and codes
 **Done:** (1) PyMuPDF 2.0 to 2.3 move to the left the text that follows a redacted word, and the label covered it: limited to `<2` until it is fixed there. (2) The labels of a PDF have one size of letter; they use the free space next to the value and never cover what is around. (3) New type `REFERENCIA`: codes after "Referencia", "Expediente", "Nº de cliente", "Contrato"…, in text and in columns. (4) A town before a date ("Santiago, 31 de diciembre de 2026") is `LUGAR`, also if it is a first name or is not in the list.
 **Verified:** `bash scripts/check.sh` on Linux and invented PDFs looked at one by one, also rotated. Not tested with real documents.

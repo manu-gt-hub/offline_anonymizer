@@ -8,7 +8,10 @@ on:
       - src/offline_anonymizer/names.py
       - src/offline_anonymizer/pii.py
       - src/offline_anonymizer/characters.py
+      - src/offline_anonymizer/people.py
+      - src/offline_anonymizer/names.txt
       - tests/test_names.py
+      - tests/benchmark.py
       - uv.lock
       - .github/workflows/names.yml
   workflow_dispatch:
@@ -34,3 +37,6 @@ jobs:
           key: gliner-${{ hashFiles('src/offline_anonymizer/names.py') }}
       - run: uv run --frozen offline-anonymizer download-model
       - run: uv run --frozen python -m pytest -q -rs -s tests/test_names.py
+      # Names hidden, other words hidden, time and memory: without the model and with it
+      - run: uv run --frozen python tests/benchmark.py
+      - run: uv run --frozen python tests/benchmark.py --names

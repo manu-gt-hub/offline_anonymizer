@@ -422,6 +422,10 @@ def internal_memo_txt():
         "Reunión previa con el proveedor Limpiezas Brillo Norte SL en su sede de "
         "Avda. de América, 33 - 5º D, Madrid.\n"
         "A partir de enero Laura ocupará el puesto de coordinadora de analistas.\n"
+        "La sustituye amparo zabaleta; avisar a la doctora Iturmendi y a Oksana Kravchuk.\n"
+        "Portal del empleado: usuario: lmartinez91 / contraseña: Verano-2026! El PIN es 7306.\n"
+        "Furgoneta con bastidor VF1AB000812345678, guardada en la finca de referencia catastral "
+        "9872023VH5797S0001WX. Tarjeta sanitaria BBBB910314QT0012.\n"
     )
     path = INPUT_DIR / "nota_interna.txt"
     path.write_text(text, encoding="utf-8")

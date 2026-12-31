@@ -48,6 +48,7 @@ from offline_anonymizer.documents.formats import (
     source_for,
 )
 from offline_anonymizer.pii import (
+    LABEL_ANYWHERE,
     LABEL_RE,
     Labeler,
     Layout,
@@ -84,7 +85,8 @@ def _squash(text: str) -> str:
 
 def _leftovers(original_values: set[str], staged_text: str, rules: Rules) -> list[str]:
     """Original values (long enough to be unambiguous) still present in the output."""
-    staged = _squash(staged_text)
+    # The number of a label is not data: "1000" is not left because there is a [TELEFONO_1000]
+    staged = _squash(LABEL_ANYWHERE.sub("\0", staged_text))
     return sorted(v for v in original_values
                   if len(v.strip()) >= rules.min_value_length and _squash(v) in staged)
 

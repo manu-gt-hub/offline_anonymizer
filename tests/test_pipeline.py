@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import sys
 
+import pymupdf
 import pytest
 
 from offline_anonymizer import pii
@@ -275,6 +276,61 @@ def test_no_name_is_left_in_the_hidden_text_of_a_pdf(tmp_path):
         for xref in range(1, doc.xref_length()):
             assert "Laura" not in doc.xref_object(xref)
             assert b"Laura" not in (doc.xref_stream(xref) or b"")
+
+
+def _own_logo(doc, page, logo):
+    page.insert_image(pymupdf.Rect(50, 100, 150, 140), stream=logo)
+
+
+def _same_logo_twice(doc, page, logo):
+    xref = page.insert_image(pymupdf.Rect(50, 100, 150, 140), stream=logo)
+    page.insert_image(pymupdf.Rect(50, 200, 150, 240), xref=xref)
+    doc.new_page().insert_image(pymupdf.Rect(50, 100, 150, 140), xref=xref)
+
+
+def _logo_in_a_form(doc, page, logo):
+    letterhead = pymupdf.open()
+    letterhead.new_page().insert_image(pymupdf.Rect(50, 100, 150, 140), stream=logo)
+    page.show_pdf_page(page.rect, letterhead, 0)
+
+
+def _inherited_resources(doc, page, logo):
+    _own_logo(doc, page, logo)
+    parent = int(doc.xref_get_key(page.xref, "Parent")[1].split()[0])
+    doc.xref_set_key(parent, "Resources", doc.xref_get_key(page.xref, "Resources")[1])
+    doc.xref_set_key(page.xref, "Resources", "null")
+
+
+@pytest.mark.parametrize("add", [_own_logo, _same_logo_twice, _logo_in_a_form, _inherited_resources])
+def test_images_are_removed_and_the_file_is_released(tmp_path, add):
+    pixels = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 30), False)
+    pixels.clear_with(90)
+    src, dst = tmp_path / "logo.pdf", tmp_path / "out.pdf"
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((50, 60), "Contrato de Laura Martínez Gómez")
+        add(doc, page, pixels.tobytes("png"))
+        doc.save(src)
+    with pymupdf.open(src) as doc:
+        assert doc[0].get_images(full=True)
+    anonymize.anonymize_file(src, dst, RULES)
+    assert verify.verify_file(dst, src, RULES) == []
+    with pymupdf.open(dst) as doc:
+        assert "Contrato de" in doc[0].get_text()
+        images = [x for x in range(1, doc.xref_length()) if doc.xref_get_key(x, "Subtype")[1] == "/Image"]
+        # At most the pixel that takes the place of an image, when no page uses it
+        assert all(doc.xref_get_key(x, "Width")[1] == doc.xref_get_key(x, "Height")[1] == "1" for x in images)
+
+
+def test_the_number_of_a_label_is_not_a_value_left(tmp_path):
+    src, dst = tmp_path / "clientes.csv", tmp_path / "out.csv"
+    rows = [f"Ana,{612000000 + i},{1000 + i % 9}" for i in range(1005)]
+    src.write_text("\n".join(["Nombre,Teléfono,Importe", *rows]), encoding="utf-8")
+    anonymize.anonymize_file(src, dst, RULES)
+    assert "[TELEFONO_1000]" in dst.read_text(encoding="utf-8")
+    assert verify.verify_file(dst, src, RULES) == []
+    dst.write_text(dst.read_text(encoding="utf-8") + "\n[PERSONA_1],1000", encoding="utf-8")
+    assert verify.verify_file(dst, src, RULES)
 
 
 def _outside_the_page(doc, page):

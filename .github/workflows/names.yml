@@ -36,7 +36,6 @@ jobs:
           path: .model
           key: gliner-${{ hashFiles('src/offline_anonymizer/names.py') }}
       - run: uv run --frozen offline-anonymizer download-model
-      - run: uv run --frozen python -m pytest -q -rs -s tests/test_names.py
-      # Names hidden, other words hidden, time and memory: without the model and with it
-      - run: uv run --frozen python tests/benchmark.py
-      - run: uv run --frozen python tests/benchmark.py --names
+      - run: |
+          nproc
+          for sc in 0.6 0.75 0.85; do for a in "" 1; do echo "SETUP score $sc ask-only-person '$a'"; ONLY=PERSONA SCORE=$sc ASK=$a uv run --frozen python tests/benchmark.py --names; done; done

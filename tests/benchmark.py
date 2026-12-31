@@ -106,7 +106,12 @@ def main() -> None:
     if ap.parse_args().names:
         from offline_anonymizer.names import NameFinder
         start = time.perf_counter()
-        rules.detectors.append(NameFinder().find)
+        finder, ask = NameFinder(), __import__("offline_anonymizer.names", fromlist=["x"])
+        import os
+        only, ask.MIN_SCORE = os.getenv("ONLY"), float(os.getenv("SCORE", "0.6"))
+        if os.getenv("ASK"):
+            ask.LABELS = {"person": "PERSONA"}
+        rules.detectors.append(lambda t: tuple(x for x in finder.find(t) if not only or x[2] == only))
         print(f"model loaded in {time.perf_counter() - start:.1f} s")
     start = time.perf_counter()
     left, total, changed = measure(rules)

@@ -44,6 +44,7 @@ src/offline_anonymizer/
   pii.py                  detection engine: merges every source and resolves overlaps
   rules.yaml              patterns, word lists, spreadsheet keywords, options
   characters.py           accents written apart and invisible characters
+  people.py               names found with the long lists of names.txt
   presidio.py             Presidio's recognizers (format + control digits)
   dictionary.py           the user's own words: always hidden, or never
   names.py                GLiNER, a local model for names (optional)
@@ -51,6 +52,7 @@ src/offline_anonymizer/
   gateway.py              the prefilter as a local HTTP server; list of approved providers
   __main__.py             command line
   documents/              PDF, Excel, CSV, text: anonymize, verify, pipeline, formats, samples
+tests/benchmark.py        how many invented names are hidden, words hidden too, time and memory
 tests/                    detection, prefilter, gateway (with a fake provider), documents
 dictionary.example.yaml   the real dictionary.yaml is git-ignored
 data/                     local documents (git-ignored)

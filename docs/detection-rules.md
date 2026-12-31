@@ -17,23 +17,25 @@ The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different l
 | Type | Examples | How |
 |---|---|---|
 | `PERSONA` | `D. Javier Ortega Ruiz`, `Fdo.: …`, `Nombre: …`, `Marta Ruiz Navarro`, `LAURA MARTÍNEZ GÓMEZ`, `Pedro Sánchez`, `J. Ortega`, `Sonia` | Titles and signatures; labels such as `Nombre:` or `Contacto de emergencia:`; first-name list followed by capitalized words; capitalized word + surname list; initials + surname; known first names alone; then propagation of every name part |
-| `CLAVE` | API keys and private keys | Format |
-| `DNI` | `12345678Z`, `12.345.678-Z`, `12345678 z` | Format; Presidio also checks the letter |
+| `CLAVE` | API keys and private keys, `contraseña: Verano-2026!`, `la clave es …`, `El PIN es 7306`, `CVV 582`, `postgres://user:password@host` | Format; for the rest, the word before it. After "es" it has to look like a password (a digit, a sign or mixed case) |
+| `DNI` | `12345678Z`, `12.345.678-Z`, `12345678 z`, one digit in each box, in words (`el DNI es uno dos tres…`) | Format; Presidio also checks the letter |
 | `NIE` | `Y2345678W` | Format |
 | `NIF` | `K1234567L` (K/L/M) | Format |
 | `CIF` | `B87654321` | Format |
-| `PASAPORTE` | `pasaporte PAB123456` | Context + format |
+| `PASAPORTE` | `pasaporte PAB123456`, `passport 512345678`, the lines `P<ESPRUIZ<<MARTA<<<` at its foot | Context + format |
+| `TARJETA_SANITARIA` | `Tarjeta sanitaria BBBB910314QT0012` | Context + format |
+| `CATASTRO` / `CUPS` / `BASTIDOR` | `9872023VH5797S0001WX`, `ES0021…`, `bastidor VF1AB000812345678` | Format |
 | `REFERENCIA` | `Referencia: AB-2026-00123`, `Expediente nº 2026/0123`, `Nº de cliente: 4471`, `código de contrato C-0098` | Context (reference, case, contract, policy, invoice, order, customer…) + a code of three characters or more with a digit; then propagation |
 | `ID_EMPLEADO` | `nº de empleado EMP-0042` | Context |
 | `NSS` | `28/12345678/90` | Format |
 | `CCC` | `28/1234567/89` | Format |
 | `IBAN` / `BIC` / `CUENTA` / `TARJETA` | `ES91 2100 …`, `BIC CAIXESBBXXX`, 20-digit account, 16-digit card | Format (BIC needs context) |
-| `TELEFONO` | `654 321 987`, `+34 912 345 678`, `699 12 34 56`, foreign `+44 …` | Format |
+| `TELEFONO` | `654 321 987`, `+34 912 345 678`, `699 12 34 56`, foreign `+44 …`, in words (`seis uno uno…`) | Format |
 | `EMAIL` / `URL` / `USUARIO` | `ana@example.com`, `www.x.es/path`, `@handle` | Format |
 | `IP` / `MAC` / `COORDENADAS` | `192.168.10.45`, `00:1A:2B:3C:4D:5E`, `40.4203, -3.6773` | Format |
 | `MATRICULA` | `4821 KLM`, `M-4521-ZX` | Format |
 | `NACIMIENTO` | `fecha de nacimiento 14/03/1991`, `nacida el 2 de mayo de 1990` | Context + date |
-| `FECHA` | `14/03/1991`, `2026-11-12`, `3 de noviembre de 2026`, `noviembre de 2026`, date cells | Format |
+| `FECHA` | `14/03/1991`, `2026-11-12`, `3 de noviembre de 2026`, `noviembre de 2026`, `diecisiete de marzo de 1984`, `March 3rd, 1979`, date cells | Format |
 | `EDAD` / `NACIONALIDAD` / `ESTADO_CIVIL` | `35 años de edad`, `nacionalidad española`, `estado civil soltera` | Context |
 | `DOMICILIO` | `Calle de Alcalá 145, 4º A`, `C/ Mayor, 10, 2º izq.`, `c/ de la Paz nº 14, bajo`, `Calle Real s/n`, `Avda. de América, 33 - 5º D`, `Polígono Industrial Las Fuentes, nave 7`, `Calle Gran Vía 28, Esc. 2, 4º Dcha.`, `Rambla …`, `Rúa …` | Street type (any case) + number or `s/n` (comma allowed) + staircase/floor/door/unit; street without number after `domicilio en`, `Dirección:`, `Centro de trabajo:`, `sede en` |
 | `CP` | `28009 Madrid`, `C.P. 28009` | Format + context |
@@ -41,6 +43,22 @@ The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different l
 | `CARGO` | `Director de Recursos Humanos`, `Oficial de 1ª`, `categoría profesional: Peón especialista`, `como camarero de sala`, `puesto: Mozo de almacén`, `puesto de dependiente`, `la jefa de sala` | Job-title and trade words (`JOB_TITLES`, capitalized anywhere, any case after `como`, `categoría`, `puesto`, `en calidad de`…); any words after an explicit `categoría`/`puesto`/`profesión` phrase until a punctuation mark, a form label or a linking word; lower-case titles that are never adjectives (`JOB_TITLES_STRICT`) after an article or possessive |
 | `EMPRESA` | `Soluciones Digitales Iberia S.L.`, `Tecnologías Avanzadas, S.L.`, `Construcciones Pérez SL`, `Consultora Atlántica S.A.U.`, `Hostelería del Sur S.L.L.`, `… S. Coop.`, `… C.B.`, `Fundación Esperanza Viva`, `Transportes Hermanos García`, `razón social: …`, `trabaja en Logística Norte`, `Iberdrola` | Legal-form suffix (with or without dots, after a comma); organisation words (`ORG_WORDS`: Fundación, Asociación, Grupo, Transportes, Talleres…); context (`la mercantil`, `la empresa`, `razón social:`, `cliente:`); employment verbs (`trabaja en`, `presta servicios para`, `contratado por`, `cedido a`…, never a place or a first name); list of well-known companies (`KNOWN_COMPANIES`, extend it with your clients and suppliers) |
 | `IMPORTE` | `34.500 euros`, `40 €` | Amount + currency |
+
+### Names
+
+A list with thousands of names (`names.txt`, read by `people.py`) goes after the rules above. Many names are also words ("rosa", "campos"), so a word on the list is not enough on its own. A person is:
+
+- a first name followed by capitalized words (`Uxía Seoane Freire`); if the first name is also a word, one of the surnames must not be (`Rosa Quintanilla`, but not `Rosa Roja`);
+- a first name or a surname that is not a word, alone in the middle of a sentence (`avisa a Echevarría`);
+- `SURNAMES, NAME`, as in a list;
+- in lower case, a first name and a surname (`amparo zabaleta`), or a first name after "soy", "me llamo", "con"…;
+- what goes after a title (`doctora`, `Mr.`, `senyora`), a relative (`su hija Noa`), a role (`titular`, `paciente`) or a nickname (`alias`), whether or not it is on the list.
+
+Letters of another alphabet that look the same, invisible characters and spaces between the letters of a known name do not stop it. `python tests/benchmark.py` measures it with invented names; `--names` adds GLiNER.
+
+### What a PDF does not show
+
+Text of the colour of its background is taken out of the PDF, because it can be copied. Vertical text is read apart. The columns of a table are not joined into one value.
 
 ### Spreadsheets (Excel / CSV)
 
@@ -57,7 +75,7 @@ The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different l
 - **LLM requests: numbers in the arguments of a tool** come back as text (`"654321987"`).
 - **`--names` in documents** is used to anonymize, not to verify: `verify` checks only with the deterministic sources.
 
-- **Names without any clue.** A name that is not in the word lists, has no title or label and does not appear elsewhere in the file (or in a name column) is missed. Rare foreign names are the typical case. Extend `FIRST_NAMES` / `SURNAMES` when needed.
+- **Names without any clue.** A name that is not on the lists, has no title, relative or label and does not appear elsewhere in the file (or in a name column) is missed. In the benchmark, made on purpose with uncommon names, the rules hide about two thirds of the words. `--names` finds more; `dictionary.yaml` is for the ones you know.
 - **`--names` can take common words for a name.** In the tests, "La base de datos" comes out as a company.
 - **False positives.** Capitalized phrases made of a list name and another capitalized word can be taken for a person. Add the offending word to `NOT_A_NAME`.
 - **Scanned PDFs.** There is no OCR. With `pdf.remove_images: true` (default) scanned pages are blanked; with `false` they are kept and fail verification.

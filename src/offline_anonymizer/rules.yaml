@@ -51,20 +51,37 @@ verification:
 # Reusable regex fragments
 # -----------------------------------------------------------------------------
 definitions:
-  UPPER: 'A-ZÁÉÍÓÚÑÜ'
-  LOWER: 'a-záéíóúñü'
+  UPPER: 'A-ZÀ-ÖØ-ÞĆČĐŁŚŠŞŹŻŽİ'
+  LOWER: 'a-zß-öø-ÿāăąćčďđēęěğīıłńňōőřśşšťūůűźżžǎǐșțạảấầậắằặẹẻẽếềểễệỉịọỏốồổỗộớờởợụủứừửữựỳỹ'
   # Form labels ("Domicilio:", "Categoría:"...): in PDFs whose columns are read
   # on one line they follow a value, and must not be taken as part of it.
-  FORM_LABELS: '(?:Domicilio|Dirección|Direccion|Centro|Grupo|Categoría|Empresa|Trabajador|Trabajadora|Periodo|Puesto|Cargo|Teléfono|Móvil|Email|Correo|Fecha|Firma|Fdo|Firmado|Recibí|Nombre|Apellidos|DNI|NIE|NIF|CIF|IBAN|Antigüedad|Concepto|Observaciones)\b'
+  FORM_LABELS: '(?:Domicilio|Dirección|Direccion|Centro|Grupo|Categoría|Empresa|Trabajador|Trabajadora|Periodo|Puesto|Cargo|Teléfono|Móvil|Email|Correo|Fecha|Firma|Fdo|Firmado|Recibí|Nombre|Apellidos|DNI|NIE|NIF|CIF|IBAN|Antigüedad|Concepto|Observaciones|Importe|Total|Cuenta|Número|Edad|Nacionalidad|Referencia|Expediente|Pasaporte)\b'
   # Capitalized words that are never part of a person's name.
   NOT_A_NAME: '(?!{{FORM_LABELS}})(?!(?:Fdo|Don|Doña|Dña|Sr|Sra|Srta|Por|Con|En|El|La|Los|Las|Del|Y|Calle|Avenida|Plaza|Paseo|Hospital|Colegio|Banco|Universidad|San|Santa|Santo|Real|Ley|Mayor)\b)'
+  # Between the words of a name. In a PDF, U+2003 marks another column of a table (pii.COLUMN)
+  GAP: '[^\S\u2003]+'
   # Two surnames can be joined by a hyphen: "Sánchez-Gómez"
   NAME_WORD: '{{NOT_A_NAME}}[{{UPPER}}][{{LOWER}}]+(?:-[{{UPPER}}][{{LOWER}}]+)*'
   NAME_WORD_UPPER: '(?!(?:FDO|DON|DOÑA|POR|CON|EN|EL|LA|LOS|LAS|DEL|Y|DE)\b)[{{UPPER}}]{2,}(?:-[{{UPPER}}]{2,})*'
   # "y" joins two surnames (Ortega y Gasset), but not two people (Laura Gómez y Pedro Ruiz)
-  NAME_LINK: '(?:(?:de|del|de la|de los)\s+|y\s+(?!(?:{{FIRST_NAMES}})(?!\w)))'
+  NAME_LINK: '(?:(?:de|del|de la|de los){{GAP}}|y{{GAP}}(?!(?:{{FIRST_NAMES}})(?!\w)))'
   PLACE: '[{{UPPER}}][{{LOWER}}]+(?:[\s-]+(?:(?:de|del|de la|de los|de las|la|el)\s+)?[{{UPPER}}][{{LOWER}}]+){0,3}'
   MONTHS: '(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)'
+  # "Marisol Quintanilla de la Vega"
+  FULL_NAME: '{{NAME_WORD}}(?:{{GAP}}{{NAME_LINK}}?{{NAME_WORD}}){0,3}'
+  # Before a name, in any case. "Señor Juez" is not one.
+  COURTESY: '(?:\b(?i:señor|señora|señorita|doctor|doctora|senyor|senyora|profesor|profesora|don|doña|licenciad[oa])|\b(?:[Ss]r|[Ss]ra|[Ss]rta|[Dd]r|[Dd]ra|[Pp]rof|[Ll]ic)\.|\b(?:Mr|Mrs|Ms|Mx|Dr)\b\.?|\b(?:Miss|Sir|Lady|Madame|Monsieur|Herr|Frau))'
+  NOT_A_POST: '(?!(?i:juez|jueza|magistrad[oa]|alcalde|alcaldesa|president[ea]|ministr[oa]|notari[oa]|registrador|registradora|fiscal|secretari[oa]|decan[oa]|rector|rectora|director|directora|general|office|word|excel)\b)'
+  RELATIVES: '(?i:herman[oa]s?|hermanastr[oa]|hij[oa]s?|espos[oa]|marido|mujer|madre|padre|prim[oa]s?|t[ií][oa]|sobrin[oa]s?|abuel[oa]|niet[oa]s?|cuñad[oa]|suegr[oa]|yerno|nuera|novi[oa]|pareja|amig[oa]|vecin[oa]|compañer[oa]|ahijad[oa]|soci[oa])'
+  # What a person is in a document: "la paciente Fermina Aldecoa"
+  ROLES: '(?i:titular|paciente|trabajador|trabajadora|emplead[oa]|firmante|testigo|beneficiari[oa]|solicitante|arrendador|arrendadora|arrendatari[oa]|inquilin[oa]|representante|abogad[oa]|procurador|procuradora|gestor|gestora|demandante|demandad[oa]|asegurad[oa]|tutor|tutora|alumn[oa]|heredero|heredera|deudor|deudora|acreedor|acreedora|denunciante|denunciad[oa]|propietari[oa]|comprador|compradora|vendedor|vendedora|avalista|apoderad[oa]|administrador|administradora)'
+  # Digits written as words: "seis cero cero"
+  DIGIT_WORD: '(?:cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)'
+  DAY_WORD: '(?:uno|primero|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciséis|diecisiete|dieciocho|diecinueve|veinte|veintiuno|veintidós|veintitrés|veinticuatro|veinticinco|veintiséis|veintisiete|veintiocho|veintinueve|treinta|treinta\s+y\s+uno)'
+  YEAR: '(?:\d{4}|(?:mil\s+novecientos|dos\s+mil)(?:\s+(?:y|{{DAY_WORD}}|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa))*)'
+  # The other languages of a Spanish document
+  MONTHS_OTHER: '(?:gener|febrer|març|maig|juny|juliol|agost|setembre|octubre|novembre|desembre|xaneiro|febreiro|marzal|maio|xuño|xullo|setembro|outubro|novembro|decembro)'
+  MONTHS_EN: '(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)'
   # Job title head words (regex alternatives, joined with "|"). Written
   # capitalized; the context patterns below also match them in lower case.
   JOB_TITLES:
@@ -118,9 +135,12 @@ definitions:
   # A code has a digit. Not a date, a year on its own, an amount or a label such as PERSONA_1.
   CODE: '(?!\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?![\w/-]))(?!(?:19|20)\d{2}(?:-\d{2}-\d{2})?(?![\w/.-]*\w))(?![\d.,]+\s*(?:€|%|(?i:euros|eur|años|meses|días|horas|unidades)\b))(?!(?:[A-Z_]{5,}|BIC|CCC|CIF|CP|DNI|EDAD|IBAN|IP|MAC|NIE|NIF|NSS|URL)_\d)(?:[A-Z]{1,5}\s(?=\d))?(?=[A-Za-z0-9/._-]{3})(?=[A-Za-z/._-]*\d)[A-Za-z0-9]+(?:[/._-]+[A-Za-z0-9]+)*(?:\s\d{3,}(?![\w/.,-]*[\d€]))*'
   # Street types (case-insensitive) for addresses.
-  STREET: '(?:[Cc]/|(?i:calle|avenida|avda\.|av\.|plaza|pza\.|plza\.|paseo|pº|camino|ronda|rambla|carretera|ctra\.|travesía|travesia|glorieta|urbanización|urb\.|polígono|poligono|pol\.|pasaje|alameda|bulevar|callejón|cuesta|bajada|subida|costanilla|plazuela|barrio|barriada|partida|carrer|avinguda|rúa|kalea))'
+  STREET: '(?:[Cc]/|(?i:calle|avenida|avda\.|av\.|pza\.|plza\.|pº|carretera|ctra\.|travesía|travesia|travessera|travessia|plaça|praza|passeig|camí|camiño|etorbidea|urbanización|urb\.|polígono|poligono|pol\.|bulevar|callejón|costanilla|plazuela|carrer|avinguda|rúa|kalea|kale))'
+  # These are also ordinary words ("la ronda 3", "cuesta 40", "una partida de 20"): what follows has
+  # to be a name
+  STREET_COMMON: '(?i:plaza|paseo|camino|ronda|rambla|glorieta|pasaje|alameda|cuesta|bajada|subida|barrio|barriada|partida|estrada)(?=\s+(?i:(?:de|del|do|da|dels?)\s+(?:(?:la|las|el|los)\s+)?)?[{{UPPER}}])'
   # Rest of an address after the number: staircase, floor, door, unit...
-  ADDRESS_TAIL: '(?:\s*[,-]?\s*(?:(?i:esc(?:alera)?\.?|portal|bloque|blq\.?|piso|planta|puerta|pta\.?|nave|parcela|local|km\.?)\s*[0-9A-Z]{1,4}\b|\d{1,2}\s*[ºª°](?:\s*(?:[A-Z]\b|(?i:izq(?:uierda|da)?|dcha|dch|derecha|centro|ctro)\b\.?))?|(?i:bajo|entresuelo|ático|atico|izquierda|izqda\.|izq\.|derecha|dcha\.|dch\.)(?![\w{{LOWER}}])))*'
+  ADDRESS_TAIL: '(?:\s*[,-]?\s*(?:(?i:esc(?:alera)?\.?|portal|bloque|blq\.?|piso|planta|puerta|pta\.?|nave|parcela|local|km\.?)\s*[0-9A-Z]{1,4}\b|\d{1,2}\s*\.?[ºª°](?:\s*(?:[A-Z]\b|(?i:izq(?:uierda|da)?|dcha|dch|derecha|centro|ctro)\b\.?))?|(?i:bajo|entresuelo|ático|atico|izquierda|izqda\.|izq\.|derecha|dcha\.|dch\.)(?![\w{{LOWER}}])))*'
 
 # -----------------------------------------------------------------------------
 # Word lists (escaped and matched as whole words, case-sensitive)
@@ -209,6 +229,14 @@ gazetteers:
 # the pattern listed first wins, so specific identifiers go before generic ones.
 patterns:
   # --- Credentials (people paste them into prompts) ---
+  # User and password inside an address: "postgres://user:password@db.example.com"
+  - {type: CLAVE, regex: '://(?P<v>[^\s:/@]{0,100}:\S{1,200}@[^\s/:@?#]{1,200})'}
+  - type: CLAVE          # "contraseña: ...", "password=...", "API key: ..."
+    regex: '(?i:\b(?:contraseñ?a|contrasenya|contrasinal|password|passwd|passphrase|pwd|pass|psw|secret(?:[ _-]?key)?|client[ _-]?secret|api[ _-]?key|access[ _-]?key|access[ _-]?token|auth[ _-]?token|private[ _-]?key|token|(?<!palabra )(?<!palabras )clave)(?:\s+(?:de|del|para|en|of)(?:\s+(?:la|el|los|las))?\s+\w{1,30}){0,2}["'']?\s*[:=]\s*)(?:"(?P<v>[^"\n]{3,200})"|''(?P<v2>[^''\n]{3,200})''|(?P<v3>(?!\[[A-Z_]+_\d+\])[^\s"'',;]\S{1,198}[^\s"'',;.)\]}]))'
+  - type: CLAVE          # "la contraseña es Abc123!": it has to look like one ("la contraseña es obligatoria")
+    regex: '(?i:\b(?:contraseñ?a|contrasenya|password|passphrase|clave|pass|token)(?:\s+\w{1,30}){0,4}?\s+(?:es|era|is|será)\s+)["''«]?(?P<v>(?=\S{0,60}[\d!$%&*_#@?¿¡+=-]|\S{0,60}[{{LOWER}}][{{UPPER}}])[^\s"''«»,;]{3,200}[^\s"''«»,;.)])'
+  - type: CLAVE          # "El PIN es 9041", "CVV 417"
+    regex: '\b(?i:pin|puk|cvv2?|cvc2?|csc|c[óo]digo\s+(?:secreto|de\s+seguridad|de\s+verificaci[óo]n)|otp)\b(?:\s+(?:de|del|para)(?:\s+(?:la|el|mi|tu|su))?\s+\w{1,20})?\s*(?::|=|(?i:es|is))?\s*(?P<v>\d{3,8})(?!\w)'
   - type: CLAVE
     regex: '-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)|\b(?:sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|hf_[A-Za-z0-9]{30,}|eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,})'
   # --- Online identifiers ---
@@ -219,23 +247,39 @@ patterns:
   - {type: IP, regex: '\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b'}
   - {type: MAC, regex: '\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b'}
   - {type: COORDENADAS, regex: '-?\b\d{1,2}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}\b'}     # GPS lat, lon
+  - type: USUARIO        # "Usuario: mquintanilla84", "en Telegram, marisolqv84"
+    regex: '(?i:\b(?:usuari[oa]|username|user|login|nick)\s*[:=]\s*|\b(?:telegram|instagram|twitter|tiktok|skype|discord|snapchat|twitch)\s*(?:[:,]|es|soy|como)?\s+)(?P<v>(?=[\w.-]*[\d_])[\w.-]{2,40}\w)'
   # --- Financial ---
-  - {type: IBAN, regex: '\b[A-Z]{2}\d{2}(?:[\s-]?[A-Z0-9]{4}){4,7}(?:[\s-]?[A-Z0-9]{1,3})?\b'}
+  - {type: IBAN, regex: '\b[A-Z]{2}\d{2}(?:[\s-]?[A-Z0-9]{4}){4,7}(?:[\s-]?(?=[A-Z]{0,2}\d)[A-Z0-9]{1,3})?\b'}
   - {type: BIC, regex: '(?i:bic|swift)\s*:?\s*(?P<v>[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b'}
   - {type: TARJETA, regex: '\b(?:\d{4}[\s-]?){3}\d{4}\b'}                      # credit/debit card
   - {type: CUENTA, regex: '\b\d{4}[\s-]?\d{4}[\s-]?\d{2}[\s-]?\d{10}\b'}       # old 20-digit account
+  - {type: CUENTA, regex: '(?i:\b(?:cuenta|tarjeta|iban)\b[^.\n\d]{0,25}\b(?:termina|acaba|terminad[oa]|acabad[oa])\s+(?:en|por)\s+)(?P<v>\d{3,4})(?!\w)'}
   # --- Social security ---
-  - {type: NSS, regex: '(?<![\d/])\d{2}[/\s-]?\d{8}[/\s-]?\d{2}(?![\d/])'}      # affiliation number
-  - {type: CCC, regex: '(?<![\d/])\d{2}[/\s-]?\d{7}[/\s-]?\d{2}(?![\d/])'}      # employer account code
+  - type: TARJETA_SANITARIA
+    regex: '(?i:tarjeta\s+sanitaria|\bT\.?S\.?I\.?|\bCIP\b|\bCIPA\b|\bSIP\b)(?:\s+(?i:individual|europea))?\s*(?i:n[ºo°]\.?)?\s*:?\s*(?P<v>(?=(?:[A-Z]*\d){5})[A-Z0-9]{8,24})(?!\w)'
+  - {type: NSS, regex: '(?<![\dA-Z/])\d{2}[/\s-]?\d{8}[/\s-]?\d{2}(?![\d/])'}      # affiliation number
+  - {type: CCC, regex: '(?<![\dA-Z/])\d{2}[/\s-]?\d{7}[/\s-]?\d{2}(?![\d/])'}      # employer account code
   # --- Identity documents ---
+  # The two or three lines at the foot of a passport or an identity card: "P<ESPRUIZ<<MARTA<<<<"
+  - {type: PASAPORTE, regex: '(?<![A-Z0-9<])(?=[A-Z0-9]{0,40}<)(?=[A-Z0-9<]{28})(?=[^<]*<[A-Z0-9<]*<<|[^<]*<<)[A-Z0-9<]+'}
+  - {type: DNI, regex: '(?<![\w.,-])(?:[XYZ]|\d)(?:[ |\u2003]{1,4}\d){7}[ |\u2003]{1,4}[A-HJ-NP-TV-Z](?!\w)'}   # one digit in each box
+  - type: DNI            # read aloud: "el DNI es nueve siete cinco..."
+    regex: '(?i:\b(?:dni|nif|nie|documento)\b[^.\d]{0,25}?)(?P<v>\b(?i:{{DIGIT_WORD}})(?:[\s,-]+(?i:{{DIGIT_WORD}})){5,8}(?:[\s,]+(?:(?i:letra|y\s+la\s+letra)\s+)?[A-Za-z](?!\w))?)(?!\w)'
   - {type: DNI, regex: '\b\d{8}[\s-]?[A-HJ-NP-TV-Z]\b'}
   - {type: DNI, regex: '\b\d{1,2}\.\d{3}\.\d{3}[\s-]?[A-HJ-NP-TV-Z]\b'}            # 12.345.678-Z
   - {type: NIE, regex: '\b[XYZ][\s-]?\d{7}[\s-]?[A-HJ-NP-TV-Z]\b'}
   - {type: NIF, regex: '\b[KLM]\d{7}[A-Z]\b'}
   - {type: CIF, regex: '\b[ABCDEFGHJNPQRSUVW][\s-]?\d{7}[0-9A-J]\b'}
-  - {type: PASAPORTE, regex: '(?i:pasaporte)\D{0,20}?(?P<v>[A-Z]{2,3}\d{6,7})'}
+  - {type: PASAPORTE, regex: '(?i:pasaporte|passport|passaport|pasaportea)\D{0,20}?(?P<v>[A-Z]{1,3}[ -]?\d{6,8}|\d{9})(?!\w)'}
   - type: ID_EMPLEADO     # employee number after a context phrase
     regex: '(?i:n[ºo°]?\.?\s*(?:de\s+)?emplead[oa]|id\.?\s*(?:de\s+)?emplead[oa]|c[óo]digo\s+(?:de\s+)?emplead[oa]|legajo)\s*:?\s*(?P<v>[A-Z0-9][A-Z0-9-]{2,})'
+  # --- Property and supply ---
+  - {type: CATASTRO, regex: '\b(?:\d{7}[A-Z]{2}\d{4}[A-Z]\d{4}|\d{5}[A-Z]\d{12})[A-Z]{2}\b'}
+  - {type: CUPS, regex: '\bES\d{16}[A-Z]{2}(?:\d[A-Z])?\b'}
+  - type: BASTIDOR       # chassis number of a vehicle: 17 characters without I, O or Q
+    regex: '\b(?=[A-Z]*\d)(?=(?:\d*[A-Z]){3})(?=(?:[A-Z]*\d){4})[A-HJ-NPR-Z0-9]{17}\b|(?i:bastidor|\bVIN\b)\s*(?i:n[ºo°]\.?)?\s*:?\s*(?P<v>[A-Z0-9]{11,17})(?!\w)'
+  - {type: COORDENADAS, regex: '(?:\d{1,3}\s?°\s*)?\d{1,2}(?:[.,]\d+)?\s?[''′’]\s*(?:\d{1,2}(?:[.,]\d+)?\s?(?:["″”]|'''')\s*)?[NSEWO]\b'}
   # --- Codes of a case, a contract, a customer... (before phones and dates: a code may look like one) ---
   - type: REFERENCIA     # "Referencia: AB-2026-00123", "Expediente nº 2026/0123", "Contrato de suministro: C-0098"
     regex: '(?<!\w)(?i:{{CODE_LABELS}})\b\.?(?:\s+[{{LOWER}}]+){0,3}?\s*(?::|#|(?i:{{CODE_NUMBER}})\s*:?)\s*(?P<v>{{CODE}})'
@@ -257,14 +301,32 @@ patterns:
   - {type: FECHA, regex: '\b\d{4}-\d{2}-\d{2}\b'}
   - {type: FECHA, regex: '\b\d{1,2}\s+de\s+(?i:{{MONTHS}})(?:\s+(?:de|del)\s+\d{4})?\b'}
   - {type: FECHA, regex: '\b(?i:{{MONTHS}})\s+(?:de|del)\s+\d{4}\b'}
+  - type: FECHA          # "diecisiete de marzo de 1984", "3 de març de 2026"
+    regex: '(?i:\b(?:{{DAY_WORD}}|\d{1,2})\s+(?:de\s+|d[''’]\s?)(?:{{MONTHS}}|{{MONTHS_OTHER}})(?:\s+(?:de|del)\s+{{YEAR}})?)\b'
+  - type: FECHA          # "March 3rd, 1979", "3 March 1979"
+    regex: '\b(?:{{MONTHS_EN}}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?{{MONTHS_EN}}\.?,?\s+\d{4})\b'
+  - {type: FECHA, regex: '(?i:\b(?:caduca|caducidad|vence|v[áa]lida\s+hasta|valid\s+thru|expires?|exp)\b)\D{0,12}?(?P<v>(?:0[1-9]|1[0-2])/(?:20)?\d{2})(?![\d/])'}
+  # Somebody's phone read aloud: six digits or more in words
+  - {type: TELEFONO, regex: '(?i:\b{{DIGIT_WORD}}(?:[\s,.-]+{{DIGIT_WORD}}){5,14}\b)'}
   # --- People (with context) ---
+  - type: PERSONA        # after a courtesy title: "la doctora Iturralde", "Mr. Alistair Penhaligon"
+    regex: '(?<!\w){{COURTESY}}\s+{{NOT_A_POST}}(?P<v>{{FULL_NAME}})(?!\w)'
+  - type: PERSONA        # after a relative: "su hija Noa", "mi hermana amparo"
+    regex: '\b(?i:mi|mis|tu|tus|su|sus|nuestr[oa]s?|la|el|del|al|una?){{GAP}}{{RELATIVES}},?{{GAP}}(?P<v>{{FULL_NAME}}|(?i:{{FIRST_NAMES}}|{{FIRST_NAMES_AMBIGUOUS}}))(?!\w)'
+  - type: PERSONA        # after what the person is: "titular Fermina Aldecoa"
+    regex: '\b{{ROLES}}\s*:?\s+(?P<v>{{NAME_WORD}}(?:{{GAP}}{{NAME_LINK}}?{{NAME_WORD}}){1,3})(?!\w)'
+  - type: PERSONA        # nicknames: "Apodo: «el Chispas»", 'alias "Chispas"'
+    regex: '(?i:\b(?:apodo|alias|mote|apodad[oa]|sobrenombre|conocid[oa]{{GAP}}(?:como|por)|a\.k\.a\.))\s*:?\s*(?:[«"“''](?P<v>[^»"”''\n]{2,40})[»"”'']|(?P<v2>(?:(?:el|la|los|las){{GAP}})?{{NAME_WORD}}))'
+  - {type: PERSONA, regex: '(?i:\b(?:firmado|firma|fdo|visto{{GAP}}bueno|iniciales)\b)[^.\n]{0,15}?\s(?P<v>[{{UPPER}}]\.(?:\s?[{{UPPER}}]\.){1,3})'}   # "firmado por B. C. T."
   - type: PERSONA        # name after a title or a signature
-    regex: '(?:\bD\.|\bDña\.|\bDª|\bDon|\bDoña|\bSr\.|\bSra\.|\bSrta\.|Fdo\.:?|Firmado:?)\s+(?P<v>{{NAME_WORD}}(?:\s+{{NAME_LINK}}?{{NAME_WORD}}){0,3})'
+    regex: '(?:\bD\.|\bDña\.|\bDª|\bDon|\bDoña|\bSr\.|\bSra\.|\bSrta\.|Fdo\.:?|Firmado:?)\s+(?P<v>{{NAME_WORD}}(?:{{GAP}}{{NAME_LINK}}?{{NAME_WORD}}){0,3})'
   - type: PERSONA        # "Nombre: ...", "Contacto de emergencia: ...", "EL TRABAJADOR: ..."
-    regex: '(?i:nombre(?: y apellidos)?|apellidos|titular|trabajador[a]?|emplead[oa]|representante|contacto(?: de emergencia)?|persona de contacto)\s*:\s*(?P<v>{{NAME_WORD}}(?:\s+{{NAME_LINK}}?{{NAME_WORD}}){1,3}|{{NAME_WORD_UPPER}}(?:\s+(?:DE\s+|DEL\s+)?{{NAME_WORD_UPPER}}){1,3})'
+    regex: '(?i:nombre(?: y apellidos)?|apellidos|titular|trabajador[a]?|emplead[oa]|representante|contacto(?: de emergencia)?|persona de contacto)\s*:\s*(?P<v>{{NAME_WORD}}(?:{{GAP}}{{NAME_LINK}}?{{NAME_WORD}}){1,3}|{{NAME_WORD_UPPER}}(?:{{GAP}}(?:DE{{GAP}}|DEL{{GAP}})?{{NAME_WORD_UPPER}}){1,3})'
   - {type: EDAD, regex: '(?i:edad de|de edad)\s+(?P<v>\d{1,3})\s+años|(?P<v2>\d{1,3})\s+años\s+de\s+edad'}
+  - {type: EDAD, regex: '(?i:\b(?:tengo|tiene|tienen|tenía|cumple|cumplió|cumplo)\s+)(?P<v>\d{1,3})(?=\s+años\b(?!\s+(?:de\s+)?(?:experiencia|antigüedad|garantía|carencia|vigencia|trabajad|cotizad|para|en)))'}
   - {type: NACIONALIDAD, regex: '(?i:nacionalidad)\s*:?\s*(?P<v>[{{LOWER}}{{UPPER}}]+)'}
   - {type: ESTADO_CIVIL, regex: '(?i:estado civil)\s*:?\s*(?P<v>[a-zá-ú]+(?:/[a-z])?)'}
+  - {type: ESTADO_CIVIL, regex: '(?i:\b(?:está|estoy|estaba|es)\s+)(?P<v>(?i:solter[oa]|casad[oa]|divorciad[oa]|viud[oa]|separad[oa]))\b'}
   # --- Organisations (before job titles: "Consultora Atlántica S.A.U.") ---
   - type: EMPRESA        # name + legal form: "Iberia S.L.", "Tecnologías Avanzadas, S.L.U.", "Pérez SL"
     regex: '(?<![\w&''-])(?P<v>{{ORG_NAME}},?\s+{{LEGAL_FORM}})'
@@ -288,11 +350,19 @@ patterns:
     regex: '(?<![\w{{LOWER}}])(?i:el|la|los|las|un|una|su|sus|del|al|nuestr[oa])\s+(?P<v>(?:{{JOB_TITLES_STRICT}})(?![\w{{LOWER}}])(?:\s+(?:de|del|de la|de los)\s+[{{LOWER}}]+(?![\w{{LOWER}}])){0,2})'
   # --- Addresses and places ---
   - type: DOMICILIO      # street + number: "C/ Mayor, 10, 2º izq.", "Calle Real s/n", "Polígono X, nave 7"
-    regex: '(?P<v>{{STREET}}\s+(?:[\w{{LOWER}}{{UPPER}}''.-]+\s+){0,6}?(?:[\w{{LOWER}}{{UPPER}}''.-]+,?\s*)?(?:(?i:n[ºo°]\.?|núm\.|num\.|número|nave|parcela|km\.?)\s*)?(?:\d+\s?[A-Za-z]?(?![\w{{LOWER}}/])|(?i:s/n)){{ADDRESS_TAIL}})'
+    regex: '(?P<v>(?:{{STREET}}|{{STREET_COMMON}})\s+(?:[\w{{LOWER}}{{UPPER}}''.-]+\s+){0,6}?(?:[\w{{LOWER}}{{UPPER}}''.-]+,?\s*)?(?:(?i:n[ºo°]\.?|núm\.|num\.|número|nave|parcela|km\.?)\s*)?(?:\d+\s?[A-Za-z]?(?![\w{{LOWER}}/])|(?i:s/n)){{ADDRESS_TAIL}})'
   - type: DOMICILIO      # street without number after "domicilio en": "domicilio en Calle Mayor"
-    regex: '(?i:domicili(?:o|ad[oa])(?:\s+(?:social|fiscal|actual|habitual))?(?:\s+en|\s*:)|direcci[óo]n\s*:|centro de trabajo\s*:|sede en)\s*(?P<v>{{STREET}}\s+(?:(?:de|del|de la|de los|la|el)\s+)?[{{UPPER}}][\w{{LOWER}}]*(?:\s+(?:(?:de|del|de la|de los|y)\s+)?(?!{{FORM_LABELS}})[{{UPPER}}][\w{{LOWER}}]*){0,4})'
+    regex: '(?i:domicili(?:o|ad[oa])(?:\s+(?:social|fiscal|actual|habitual))?(?:\s+en|\s*:)|direcci[óo]n\s*:|centro de trabajo\s*:|sede en)\s*(?P<v>(?:{{STREET}}|{{STREET_COMMON}})\s+(?:(?:de|del|de la|de los|la|el)\s+)?[{{UPPER}}][\w{{LOWER}}]*(?:\s+(?:(?:de|del|de la|de los|y)\s+)?(?!{{FORM_LABELS}})[{{UPPER}}][\w{{LOWER}}]*){0,4})'
+  - type: DOMICILIO      # "apartado de correos 4172"
+    regex: '(?i:\b(?:apartado\s+(?:de\s+correos|postal)|apdo\.?(?:\s+de\s+correos)?|P\.?\s?O\.?\s?Box))\s*(?i:n[ºo°]\.?)?\s*(?P<v>\d{1,6})(?!\w)'
+  - type: DOMICILIO      # "221B Example Street"
+    regex: '\b\d{1,5}[A-Z]?\s+(?:[A-Z][\w''’-]+\s+){1,3}(?:Street|Road|Avenue|Lane|Drive|Square|Court|Terrace|Gardens|Boulevard|Crescent|Way)\b'
+  - {type: LUGAR, regex: '\b(?:Street|Road|Avenue|Lane|Drive|Square),\s+(?P<v>{{PLACE}})'}
+  - {type: CP, regex: '\b[A-Z]{1,2}\d[A-Z\d]?\s\d[A-Z]{2}\b'}                  # United Kingdom
   - {type: CP, regex: '(?i:c\.?\s?p\.?|código postal)\s*:?\s*(?P<v>\d{5})'}
   - {type: CP, regex: '\b(?P<v>(?:0[1-9]|[1-4]\d|5[0-2])\d{3})\b(?=,?\s+[{{UPPER}}])'}
+  # The town after the number of a street: "Kale Nagusia 8, Getaria"
+  - {type: LUGAR, regex: '(?:{{STREET}}|{{STREET_COMMON}})\s+[^\d\n;.]{2,50}\d{1,4}(?:,\s*\d{1,2}\s?[.ºª]{1,2}\s?\w{0,4})?,\s+(?P<v>{{PLACE}})(?=\s*[.;,)\n]|\s*$)'}
   - {type: LUGAR, regex: '\b(?:0[1-9]|[1-4]\d|5[0-2])\d{3},?\s+(?P<v>{{PLACE}})'}     # city after a postal code
   - {type: LUGAR, regex: '(?:^|[.;]\s+)En\s+(?P<v>{{PLACE}}),\s+a\s+\d'}               # "En Madrid, a 3 de..."
   - type: LUGAR          # "Santiago, 31 de diciembre de 2026": it is a town, although it is also a first name
@@ -302,13 +372,14 @@ patterns:
   - {type: LUGAR, regex: '(?<![\w{{LOWER}}{{UPPER}}])(?:{{LOCATIONS}})(?![\w{{LOWER}}{{UPPER}}])'}
   # --- People without context (word lists; after places so "Santa Cruz" is a place) ---
   - type: PERSONA        # known first name + capitalized surname(s): "Marta Ruiz Navarro"
-    regex: '(?<!\w)(?:{{FIRST_NAMES}}|{{FIRST_NAMES_AMBIGUOUS}})(?:\s+(?:{{FIRST_NAMES}}))?(?:\s+{{NAME_LINK}}?{{NAME_WORD}}){1,3}(?!\w)'
+    regex: '(?<!\w)(?:{{FIRST_NAMES}}|{{FIRST_NAMES_AMBIGUOUS}})(?:{{GAP}}(?:{{FIRST_NAMES}}))?(?:{{GAP}}{{NAME_LINK}}?{{NAME_WORD}}){1,3}(?!\w)'
   - type: PERSONA        # same in capitals: "CARLOS FERNÁNDEZ LÓPEZ"
-    regex: '(?<!\w)(?:{{FIRST_NAMES_UPPER}}|{{FIRST_NAMES_AMBIGUOUS_UPPER}})(?:\s+(?:DE\s+|DEL\s+)?{{NAME_WORD_UPPER}}){1,3}(?!\w)'
+    regex: '(?<!\w)(?:{{FIRST_NAMES_UPPER}}|{{FIRST_NAMES_AMBIGUOUS_UPPER}})(?:{{GAP}}(?:DE{{GAP}}|DEL{{GAP}})?{{NAME_WORD_UPPER}}){1,3}(?!\w)'
   - type: PERSONA        # capitalized word + known surname: "Pedro Martínez"
-    regex: '(?<!\w){{NAME_WORD}}\s+{{NAME_LINK}}?(?:{{SURNAMES}})(?:-{{NAME_WORD}})?(?:\s+{{NAME_LINK}}?(?:{{SURNAMES}})(?:-{{NAME_WORD}})?)?(?!\w)'
+    regex: '(?<!\w){{NAME_WORD}}{{GAP}}{{NAME_LINK}}?(?:{{SURNAMES}})(?:-{{NAME_WORD}})?(?:{{GAP}}{{NAME_LINK}}?(?:{{SURNAMES}})(?:-{{NAME_WORD}})?)?(?!\w)'
   - type: PERSONA        # initials + known surname: "J. Ortega", "M. J. Sánchez Pérez"
-    regex: '(?<!\w)[{{UPPER}}]\.\s?(?:[{{UPPER}}]\.\s?)?(?:{{SURNAMES}})(?:-{{NAME_WORD}})?(?:\s+(?:{{SURNAMES}})(?:-{{NAME_WORD}})?)?(?!\w)'
+    regex: '(?<!\w)[{{UPPER}}]\.\s?(?:[{{UPPER}}]\.\s?)?(?:{{SURNAMES}})(?:-{{NAME_WORD}})?(?:{{GAP}}(?:{{SURNAMES}})(?:-{{NAME_WORD}})?)?(?!\w)'
+  - {type: PERSONA, finder: people}              # long lists of names, also of other languages: people.py
   - {type: PERSONA, regex: '(?<!\w)(?:{{FIRST_NAMES}})(?!\w)'}                     # first name alone
   # --- Money ---
   - {type: IMPORTE, regex: '(?<!\d)(?P<v>\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*(?:euros|€|EUR)\b'}

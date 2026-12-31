@@ -115,6 +115,8 @@ To report a security flaw, or a case where personal data gets through, use the [
 
 The code is [MIT](LICENSE). The `documents` extra installs [PyMuPDF](https://pymupdf.readthedocs.io), which is AGPL or commercial: check it before you distribute a closed product with that extra. The LLM prefilter does not install it.
 
+The lists of names in [`names.txt`](src/offline_anonymizer/names.txt) come in part from [Faker](https://github.com/joke2k/faker), MIT, © 2012 Daniele Faraglia; its licence text is at the top of that file.
+
 ## Development
 
 [docs/runbooks/operations.md](docs/runbooks/operations.md) to set it up, [docs/architecture/overview.md](docs/architecture/overview.md) to understand it, and [AGENTS.md](AGENTS.md) before contributing.

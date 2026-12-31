@@ -23,11 +23,15 @@ import yaml
 from offline_anonymizer import presidio
 from offline_anonymizer.characters import compose, readings
 from offline_anonymizer.dictionary import Dictionary
+from offline_anonymizer.people import People
 
 RULES_PATH = Path(__file__).with_name("rules.yaml")
 # Labels written in place of sensitive data, e.g. [PERSONA_1].
 LABEL_RE = re.compile(r"^\[[A-Z_]+_\d+\]$")
 LABEL_ANYWHERE = re.compile(r"\[[A-Z_]+_\d+\]")
+# Written by `pdf_page_text` where a line jumps to another column. It is two characters, so that a
+# number does not go on with the one of the next column, and names do not cross it (GAP in rules.yaml)
+COLUMN = " \u2003"
 # Finds (start, end, type) in a text, in addition to the patterns of rules.yaml
 Detector = Callable[[str], Iterable[tuple[int, int, str]]]
 
@@ -54,7 +58,7 @@ class Known:
 
 @dataclass
 class Rules:
-    patterns: list[tuple[str, re.Pattern, int]]       # (type, regex, priority)
+    patterns: list[tuple[str, re.Pattern | People, int]]  # (type, regex, priority)
     type_priority: dict[str, int]                      # best priority of each type
     propagate: set[str]
     name_part_min_length: int
@@ -114,7 +118,7 @@ def load_rules(path: Path = RULES_PATH, *, dictionary: Dictionary | None = None,
         # {{NAME_UPPER}}: the same list in capitals, for text written in upper case.
         defs[f"{name}_UPPER"] = "|".join(re.escape(w.upper()) for w in words)
 
-    patterns: list[tuple[str, re.Pattern, int]] = []
+    patterns: list[tuple[str, re.Pattern | People, int]] = []
     type_priority: dict[str, int] = {}
     for i, entry in enumerate(cfg["patterns"]):
         kind = entry["type"].upper()
@@ -122,7 +126,11 @@ def load_rules(path: Path = RULES_PATH, *, dictionary: Dictionary | None = None,
         if kind in disabled:
             continue
         try:
-            patterns.append((kind, re.compile(_expand(entry["regex"], defs)), i))
+            if entry.get("finder") == "people":
+                pattern = People()
+            else:
+                pattern = re.compile(_expand(entry["regex"], defs))
+            patterns.append((kind, pattern, i))
         except re.error as exc:
             raise ValueError(f"Invalid regex for {kind} (pattern #{i + 1}): {exc}") from exc
 
@@ -335,6 +343,11 @@ def build_known(matches: list[Match], rules: Rules) -> list[Known]:
                     for variant in {part[0] + part[1:].lower(), part.upper()}:
                         pat = re.compile(r"(?<!\w)" + re.escape(variant) + r"(?!\w)")
                         known.setdefault((m.kind, "part:" + variant), Known(pat, m.kind, key))
+                    if len(part) >= 6 and part.isalpha():
+                        # With spaces inside: "Mari Sol", "Q u i n t a n i l l a"
+                        first, rest = re.escape(part[0].upper()), "".join(rf"\s?(?i:{c})" for c in part[1:])
+                        pat = re.compile(rf"(?<!\w)(?!{first}(?i:{part[1:]})(?!\w)){first}{rest}(?!\w)")
+                        known.setdefault((m.kind, "spaced:" + part.upper()), Known(pat, m.kind, key))
     # Longest literals first so full names win over single surnames.
     return sorted(known.values(), key=lambda k: -len(k.pattern.pattern))
 
@@ -377,6 +390,15 @@ def mask(value) -> str:
 # ---------------------------------------------------------------------------
 # PDF helpers
 # ---------------------------------------------------------------------------
+def _vertical_lines(page) -> set[tuple[int, int]]:
+    """(block, line) of the text that is not written from left to right."""
+    import pymupdf
+
+    flags = pymupdf.TEXTFLAGS_WORDS
+    return {(b["number"], n) for b in page.get_text("dict", flags=flags)["blocks"]
+            for n, line in enumerate(b.get("lines", [])) if abs(line["dir"][0]) < 0.7}
+
+
 def pdf_page_text(page):
     """Join the page words with single spaces (also across lines, so data split
     over two lines is still detected) and keep each word's offset so text
@@ -391,6 +413,10 @@ def pdf_page_text(page):
     # is not reliable (e.g. labels drawn after redaction are stored at the end
     # of the page but must be read in place).
     raw = sorted(page.get_text("words"), key=lambda w: ((w[1] + w[3]) / 2, w[0]))
+    # Vertical text is read apart, each line in its own order
+    turned = _vertical_lines(page)
+    vertical = [w for w in raw if w[5:7] in turned]
+    raw = [w for w in raw if w[5:7] not in turned]
     lines: list[list] = []
     for w in raw:
         centre, height = (w[1] + w[3]) / 2, w[3] - w[1]
@@ -400,10 +426,21 @@ def pdf_page_text(page):
                 lines[-1].append(w)
                 continue
         lines.append([w])
-
-    words, text = [], ""
     for line in lines:
         line.sort(key=lambda w: w[0])
+    for place in sorted({w[5:7] for w in vertical}):
+        lines.append(sorted((w for w in vertical if w[5:7] == place), key=lambda w: w[7]))
+
+    def jumps(line: list) -> list[bool]:
+        """Whether there is a wide gap before each word."""
+        return [i > 0 and w[0] - line[i - 1][2] > 1.5 * (w[3] - w[1]) for i, w in enumerate(line)]
+
+    words, text, row = [], "", False
+    for line in lines:
+        columns = jumps(line)
+        if row and any(columns):
+            columns[0] = True  # the next row of a table
+        row = any(columns)
         # A word split at the end of a line ("Mar-" / "tínez"): its hyphen and the space become
         # invisible characters, so `detect` reads it both as one word and as two
         split = text[-2:-1].isalpha() and text[-1] in "-\u00ad\u2010\u2011" and line[0][4][0].isalpha()
@@ -411,7 +448,7 @@ def pdf_page_text(page):
             text = text[:-1] + "\u00ad"
         for i, (x0, y0, x1, y1, txt, *_) in enumerate(line):
             if text:
-                text += "\u200b" if split and i == 0 else " "
+                text += "\u200b" if split and i == 0 else COLUMN if columns[i] else " "
             words.append((pymupdf.Rect(x0, y0, x1, y1), txt, len(text), len(text) + len(txt)))
             text += txt
     return text, words

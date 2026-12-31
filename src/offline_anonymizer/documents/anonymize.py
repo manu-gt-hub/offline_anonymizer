@@ -70,6 +70,7 @@ MARKED_CONTENT = re.compile(
 # Labels in a PDF, in points: size of the letter and space left before what is next to them.
 LABEL_SIZE, LABEL_GAP = 8, 2
 LABEL_NARROWEST = 0.5  # letters narrower than this are harder to read than smaller ones
+UNSEEN = 10  # difference of grey, of 255, between a word and what is behind it: below, it is not seen
 LABEL_FILL = (0.88, 0.88, 0.88)
 # Neutral timestamp written to Excel properties instead of the real ones.
 NEUTRAL_DATE = dt.datetime(2000, 1, 1)
@@ -199,7 +200,34 @@ def _only_what_is_seen(doc: pymupdf.Document) -> pymupdf.Document:
     doc.close()
     for page in seen:
         page.clip_to_rect(page.rect)
+        if hidden := _unseen_words(page):
+            for rect in hidden:
+                page.add_redact_annot(rect, fill=False)
+            page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE,
+                                  graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
     return seen
+
+
+def _unseen_words(page: pymupdf.Page) -> list[pymupdf.Rect]:
+    """Words with the colour of what is behind them, such as white on white, or under a black box:
+    nobody sees them, but they can be copied. The page is drawn and each word looked at."""
+    words = page.get_text("words")
+    if not words:
+        return []
+    zoom = min(1.5, 3000 / max(page.rect.width, page.rect.height, 1))
+    picture = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), colorspace=pymupdf.csGRAY)
+    pixels, unseen = memoryview(picture.samples), []
+    for x0, y0, x1, y1, text, *_ in words:
+        # The top and the bottom may have the letters of another line
+        margin = (y1 - y0) * 0.2
+        left, right = max(int(x0 * zoom), 0), min(int(x1 * zoom) + 1, picture.width)
+        rows = range(max(int((y0 + margin) * zoom), 0), min(int((y1 - margin) * zoom) + 1, picture.height))
+        shades = [pixels[y * picture.stride + left:y * picture.stride + right] for y in rows]
+        shades = [s for s in shades if len(s)]
+        if any(c.isalnum() for c in text) and shades and (
+                max(map(max, shades)) - min(map(min, shades)) < UNSEEN):
+            unseen.append(pymupdf.Rect(x0, y0 + margin, x1, y1 - margin))
+    return unseen
 
 
 def _drop_unknown_entries(doc: pymupdf.Document) -> None:

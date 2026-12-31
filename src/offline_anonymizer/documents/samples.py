@@ -292,7 +292,8 @@ EMPLOYEES = [
     ("María José", "Sánchez Pérez", "23456789B", dt.date(1979, 1, 30), "18/23456789/01",
      "Plaza Nueva 5, 1º D", "18010", "Granada", "+34 958 112 233", "mjsanchez@example.com",
      "ES80 2038 5778 9830 0076 0236", "Responsable de Nóminas", "Recursos Humanos", "Temporal",
-     dt.date(2024, 4, 8), 39500, "2876 HJK", "Nacida en Granada. IP de acceso VPN 192.168.10.45"),
+     dt.date(2024, 4, 8), 39500, "2876 HJK",
+     "Nacida en Granada. IP de acceso VPN 192.168.10.45, IMEI 49-015420-323751-8"),
 ]
 
 HEADER_FONT = Font(bold=True, color="FFFFFF")

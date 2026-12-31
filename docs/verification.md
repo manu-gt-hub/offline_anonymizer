@@ -10,6 +10,7 @@
 | Sensitive columns (by header) contain only labels | | ✓ | ✓ (CSV) |
 | No date cells left | | ✓ | |
 | Cross-check: no sensitive value from the original in `data/input/` appears in the output | ✓ | ✓ | ✓ |
+| No word that is not data is missing: a redaction did not take out what was next to a value | ✓ | | |
 | Metadata removed (info dict, XMP / document properties, custom properties) | ✓ | ✓ | |
 | No annotations, form fields, links, embedded files, bookmarks | ✓ | | |
 | No comments, hyperlinks, images, headers/footers | | ✓ | |
@@ -22,6 +23,8 @@
 The original is found in `--source` (default `data/input/`) by name (`x.xls` or `x.xlsm` in `input/` matches `x.xlsx` in `staging/`). If it is missing, the cross-check is skipped and the console says so; the other checks still run.
 
 **Layers of a PDF are dissolved.** The text of a layer that was turned off is anonymized like the rest, and it becomes visible in the result.
+
+**Slanted text of a PDF** (a watermark) is hidden letter by letter, so the lines that it crosses stay. If there is no way to do it without touching them, the file is rejected. A watermark may itself lose letters that are not data. The check of missing words does not look at slanted text, nor at the pages of a tagged PDF with replacement text (`ActualText`).
 
 **Text files and CSV** are read in UTF-8, UTF-16, UTF-32 (with their mark) or Windows-1252, and always written in UTF-8. A file with null bytes and no mark is not read as text: it is skipped, never released.
 

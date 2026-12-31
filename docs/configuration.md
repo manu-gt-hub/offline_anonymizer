@@ -71,6 +71,7 @@ Ordered list of free-text rules applied to PDF text, text files and spreadsheet 
 - `type` is the label written in the output (`[DNI_1]`). Use upper-case ASCII and `_`.
 - If the regex has named groups (`v`, `v2`…), only the first group that matched is anonymized; the rest of the match is context that stays visible.
 - **Order matters**: when two matches overlap, the one from the pattern listed first wins; on equal priority the longest wins. A shorter match fully inside a longer match of the same type is dropped (so `M. J. Sánchez Pérez` is hidden whole).
+- `check: dni` or `check: iban` keeps only the matches whose control digits are right, so that the regex can accept any separators.
 - Use single-quoted YAML strings (backslashes are literal; a single quote is `''`).
 
 ## `excel_columns`

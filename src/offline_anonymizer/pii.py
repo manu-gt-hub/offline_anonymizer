@@ -32,6 +32,8 @@ LABEL_ANYWHERE = re.compile(r"\[[A-Z_]+_\d+\]")
 # Written by `pdf_page_text` where a line jumps to another column. It is two characters, so that a
 # number does not go on with the one of the next column, and names do not cross it (GAP in rules.yaml)
 COLUMN = " \u2003"
+# Before a paragraph that is read again on its own: nothing goes on across it
+PARAGRAPH = "\n\u00b6\n"
 # Finds (start, end, type) in a text, in addition to the patterns of rules.yaml
 Detector = Callable[[str], Iterable[tuple[int, int, str]]]
 
@@ -48,6 +50,38 @@ class Match:
     main: str = ""       # main word of its entry, if it comes from the user's dictionary
 
 
+_DNI_LETTERS = "TRWAGMYFPDXBNJZSQVHLCKE"
+
+
+def _is_dni(value: str) -> bool:
+    """A DNI or NIE with its right letter. A date is not one, whatever follows it."""
+    plain = re.sub(r"[\W_]", "", value).upper()
+    if re.match(r"\d{1,2}[.-]\d{1,2}[.-]\d{4}|\d{4}[.-]\d{2}[.-]\d{2}", value):
+        return False
+    digits = plain[:-1].translate(str.maketrans("XYZ", "012"))
+    return len(digits) == 8 and digits.isdecimal() and _DNI_LETTERS[int(digits) % 23] == plain[-1]
+
+
+def _is_iban(value: str) -> bool:
+    plain = re.sub(r"[\W_]", "", value).upper()
+    return int("".join(str(int(c, 36)) for c in plain[4:] + plain[:4])) % 97 == 1
+
+
+CHECKS: dict[str, Callable[[str], bool]] = {"dni": _is_dni, "iban": _is_iban}
+
+
+class Checked:
+    """A pattern of rules.yaml with `check`: only the matches with the right control digits. That is
+    why it can be looser than the others."""
+
+    def __init__(self, pattern: re.Pattern, check: str):
+        self._pattern, self._valid = pattern, CHECKS[check]
+        self.groupindex = pattern.groupindex
+
+    def finditer(self, text: str) -> Iterable[re.Match]:
+        return (m for m in self._pattern.finditer(text) if self._valid(m.group()))
+
+
 @dataclass
 class Known:
     """A value detected once that must be searched literally everywhere."""
@@ -58,7 +92,7 @@ class Known:
 
 @dataclass
 class Rules:
-    patterns: list[tuple[str, re.Pattern | People, int]]  # (type, regex, priority)
+    patterns: list[tuple[str, re.Pattern | People | Checked, int]]  # (type, regex, priority)
     type_priority: dict[str, int]                      # best priority of each type
     propagate: set[str]
     name_part_min_length: int
@@ -118,7 +152,7 @@ def load_rules(path: Path = RULES_PATH, *, dictionary: Dictionary | None = None,
         # {{NAME_UPPER}}: the same list in capitals, for text written in upper case.
         defs[f"{name}_UPPER"] = "|".join(re.escape(w.upper()) for w in words)
 
-    patterns: list[tuple[str, re.Pattern | People, int]] = []
+    patterns: list[tuple[str, re.Pattern | People | Checked, int]] = []
     type_priority: dict[str, int] = {}
     for i, entry in enumerate(cfg["patterns"]):
         kind = entry["type"].upper()
@@ -130,6 +164,8 @@ def load_rules(path: Path = RULES_PATH, *, dictionary: Dictionary | None = None,
                 pattern = People()
             else:
                 pattern = re.compile(_expand(entry["regex"], defs))
+                if check := entry.get("check"):
+                    pattern = Checked(pattern, check)
             patterns.append((kind, pattern, i))
         except re.error as exc:
             raise ValueError(f"Invalid regex for {kind} (pattern #{i + 1}): {exc}") from exc
@@ -390,13 +426,65 @@ def mask(value) -> str:
 # ---------------------------------------------------------------------------
 # PDF helpers
 # ---------------------------------------------------------------------------
-def _vertical_lines(page) -> set[tuple[int, int]]:
-    """(block, line) of the text that is not written from left to right."""
+@dataclass
+class Glyph:
+    """A letter of a slanted word. Its box also covers what is around: see `anonymize`."""
+    box: tuple[float, float, float, float]
+    origin: tuple[float, float]
+    direction: tuple[float, float]
+
+
+def _turned_lines(page) -> dict[tuple[int, int], list[list[Glyph]]]:
+    """(block, line) of the text that is not written from left to right. If it is slanted, with
+    the letters of each of its words."""
     import pymupdf
 
+    turned: dict[tuple[int, int], list[list[Glyph]]] = {}
     flags = pymupdf.TEXTFLAGS_WORDS
-    return {(b["number"], n) for b in page.get_text("dict", flags=flags)["blocks"]
-            for n, line in enumerate(b.get("lines", [])) if abs(line["dir"][0]) < 0.7}
+    for b in page.get_text("dict", flags=flags)["blocks"]:
+        for n, line in enumerate(b.get("lines", [])):
+            if line["dir"][0] < 0.9995:  # about two degrees
+                turned[b["number"], n] = []
+    if any(min(map(abs, line["dir"])) > 0.03 for b in page.get_text("dict", flags=flags)["blocks"]
+           for line in b.get("lines", [])):
+        for b in page.get_text("rawdict", flags=flags)["blocks"]:
+            for n, line in enumerate(b.get("lines", [])):
+                if min(map(abs, line["dir"])) <= 0.03:
+                    continue
+                words: list[list[Glyph]] = [[]]
+                for c in (c for span in line["spans"] for c in span["chars"]):
+                    if c["c"].isspace():
+                        words.append([])
+                    else:
+                        words[-1].append(Glyph(c["bbox"], c["origin"], line["dir"]))
+                turned[b["number"], n] = [w for w in words if w]
+    return turned
+
+
+def _paragraphs(lines: list[list], jumps: list[list[bool]]) -> list[list[list]]:
+    """The paragraphs that have another column next to them, each with its lines. Read line by line
+    across the page, a value split between two of their lines has the other column in the middle."""
+    done, last = [], []  # paragraphs, and those that the next line can go on with
+    for line, wide in zip(lines, jumps, strict=True):
+        starts = [0, *(i for i, jump in enumerate(wide) if jump), len(line)]
+        now = []
+        for a, b in zip(starts, starts[1:], strict=False):
+            part = line[a:b]
+            if not part:
+                continue
+            height = part[0][3] - part[0][1]
+            above = next((p for p in last if abs(p[-1][0][0] - part[0][0]) < height
+                          and part[0][1] - p[-1][0][3] < height), None)
+            if above is None:
+                above = []
+                done.append((above, any(wide)))
+            elif any(wide):
+                done = [(p, beside or p is above) for p, beside in done]
+            above.append(part)
+            now.append(above)
+        last = now
+    # A column of a table is not a paragraph: its cells are short and must not be joined
+    return [p for p, beside in done if beside and len(p) > 1 and max(map(len, p)) >= 4]
 
 
 def pdf_page_text(page):
@@ -404,7 +492,8 @@ def pdf_page_text(page):
     over two lines is still detected) and keep each word's offset so text
     positions can be mapped back to page coordinates.
 
-    Returns (text, [(rect, word, start, end), ...]).
+    Returns (text, [(rect, word, start, end, glyphs), ...]). `glyphs` is empty unless the word is
+    slanted. The paragraphs of a page with columns come twice: see `_paragraphs`.
     """
     import pymupdf  # local import: only needed for PDFs
 
@@ -413,8 +502,8 @@ def pdf_page_text(page):
     # is not reliable (e.g. labels drawn after redaction are stored at the end
     # of the page but must be read in place).
     raw = sorted(page.get_text("words"), key=lambda w: ((w[1] + w[3]) / 2, w[0]))
-    # Vertical text is read apart, each line in its own order
-    turned = _vertical_lines(page)
+    # Vertical and slanted text is read apart, each line in its own order
+    turned = _turned_lines(page)
     vertical = [w for w in raw if w[5:7] in turned]
     raw = [w for w in raw if w[5:7] not in turned]
     lines: list[list] = []
@@ -436,6 +525,8 @@ def pdf_page_text(page):
         return [i > 0 and w[0] - line[i - 1][2] > 1.5 * (w[3] - w[1]) for i, w in enumerate(line)]
 
     words, text, row = [], "", False
+    level = lines[:len(lines) - len({w[5:7] for w in vertical})]
+    again = _paragraphs(level, [jumps(line) for line in level])
     for line in lines:
         columns = jumps(line)
         if row and any(columns):
@@ -446,11 +537,24 @@ def pdf_page_text(page):
         split = text[-2:-1].isalpha() and text[-1] in "-\u00ad\u2010\u2011" and line[0][4][0].isalpha()
         if split:
             text = text[:-1] + "\u00ad"
-        for i, (x0, y0, x1, y1, txt, *_) in enumerate(line):
+        for i, (x0, y0, x1, y1, txt, block, n, order) in enumerate(line):
             if text:
                 text += "\u200b" if split and i == 0 else COLUMN if columns[i] else " "
-            words.append((pymupdf.Rect(x0, y0, x1, y1), txt, len(text), len(text) + len(txt)))
+            glyphs = turned.get((block, n)) or []
+            words.append((pymupdf.Rect(x0, y0, x1, y1), txt, len(text), len(text) + len(txt),
+                          glyphs[order] if order < len(glyphs) else []))
             text += txt
+    for paragraph in again:
+        text += PARAGRAPH
+        for n, line in enumerate(paragraph):
+            split = n and re.search(r"[^\W\d_][-\u00ad\u2010\u2011]$", text) and line[0][4][0].isalpha()
+            if split:
+                text = text[:-1] + "\u00ad"
+            for i, (x0, y0, x1, y1, txt, *_) in enumerate(line):
+                if n or i:
+                    text += "\u200b" if split and i == 0 else " "
+                words.append((pymupdf.Rect(x0, y0, x1, y1), txt, len(text), len(text) + len(txt), []))
+                text += txt
     return text, words
 
 

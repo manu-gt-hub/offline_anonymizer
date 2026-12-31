@@ -23,6 +23,7 @@ The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different l
 | `NIF` | `K1234567L` (K/L/M) | Format |
 | `CIF` | `B87654321` | Format |
 | `PASAPORTE` | `pasaporte PAB123456` | Context + format |
+| `REFERENCIA` | `Referencia: AB-2026-00123`, `Expediente nº 2026/0123`, `Nº de cliente: 4471`, `código de contrato C-0098` | Context (reference, case, contract, policy, invoice, order, customer…) + a code of three characters or more with a digit; then propagation |
 | `ID_EMPLEADO` | `nº de empleado EMP-0042` | Context |
 | `NSS` | `28/12345678/90` | Format |
 | `CCC` | `28/1234567/89` | Format |
@@ -63,6 +64,8 @@ The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different l
 - **Unsupported formats.** `.docx`, `.odt`, `.ods`, images and e-mails are not processed (they are reported as unsupported).
 - **Free-text context.** Sensitive facts expressed in prose (a diagnosis, a disciplinary reason) are not personal identifiers and are not detected.
 - **Layout.** PDF text is read line by line from left to right; multi-column layouts may join unrelated words, which can cause misses or false positives. Common form labels (`FORM_LABELS`: `Domicilio`, `Categoría`, `Centro`…) are never taken as part of a name, company or job title, which limits the damage.
+- **Codes without their label.** A code is found by the word before it. Alone, or under the header of a table in a PDF, it is missed, unless it appears elsewhere in the file with its label.
+- **Narrow labels.** In a PDF every label has the same size of letter. Between two words with no free space its letters are made narrower, and only for very short values also smaller: the text around it is never covered.
 - **Ambiguous job titles without context.** Lower-case words that are also adjectives (`técnico`, `comercial`, `oficial`, `responsable`, `auxiliar`…) are only detected after a context phrase (`como`, `categoría`, `puesto`…) or when capitalized, to avoid hiding `documento oficial` or `responsable del tratamiento`.
 - **Company names without any clue.** A company name with no legal form, no organisation word, no context phrase or employment verb and not in `KNOWN_COMPANIES` is missed (it is still propagated if detected once elsewhere in the file).
 

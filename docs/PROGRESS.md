@@ -13,6 +13,11 @@ Entry format:
 
 ---
 
+## 2026-12-31 — Labels of one size, text that moved and codes
+**Done:** (1) PyMuPDF 2.0 to 2.3 move to the left the text that follows a redacted word, and the label covered it: limited to `<2` until it is fixed there. (2) The labels of a PDF have one size of letter; they use the free space next to the value and never cover what is around. (3) New type `REFERENCIA`: codes after "Referencia", "Expediente", "Nº de cliente", "Contrato"…, in text and in columns. (4) A town before a date ("Santiago, 31 de diciembre de 2026") is `LUGAR`, also if it is a first name or is not in the list.
+**Verified:** `bash scripts/check.sh` on Linux and invented PDFs looked at one by one, also rotated. Not tested with real documents.
+**Next / open questions:** try again PyMuPDF 2.x when a new version comes out: `test_pdf_the_text_next_to_a_label_is_neither_moved_nor_covered` says if it is fixed.
+
 ## 2026-12-31 — Clean files that were not released
 **Done:** `verify` rejected two kinds of files that had nothing left. (1) Any PDF with an image, such as a logo or a scanned page: `delete_image` leaves an image of one pixel in its place; now `anonymize` takes that out too, and `verify` still accepts none. (2) Tables with a thousand labels of a type: the number in `[TELEFONO_1000]` was taken for an original value "1000".
 **Verified:** `bash scripts/check.sh` on Linux, with a test for each case (logo, repeated logo, letterhead, inherited resources). Not tested with real documents.

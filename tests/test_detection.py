@@ -37,6 +37,20 @@ def kinds(text, known=None):
     ("de 35 años de edad", "EDAD", "35"),
     ("nacionalidad española", "NACIONALIDAD", "española"),
     ("estado civil soltera", "ESTADO_CIVIL", "soltera"),
+    ("Referencia: AB-2026-00123", "REFERENCIA", "AB-2026-00123"),
+    ("REFERENCIA AB-2026-00123 Vigo", "REFERENCIA", "AB-2026-00123"),
+    ("Ref.: A/123.45", "REFERENCIA", "A/123.45"),
+    ("Referencia catastral: 1234567AB1234C0001DE", "REFERENCIA", "1234567AB1234C0001DE"),
+    ("el expediente 2026/0123 sigue abierto", "REFERENCIA", "2026/0123"),
+    ("Expediente nº 417.", "REFERENCIA", "417"),
+    ("Expte. EXP-12-10-2026", "REFERENCIA", "EXP-12-10-2026"),
+    ("Nº de cliente: 4471", "REFERENCIA", "4471"),
+    ("Número de cliente 612345678", "REFERENCIA", "612345678"),
+    ("cliente nº 4471-B", "REFERENCIA", "4471-B"),
+    ("código de contrato C0098", "REFERENCIA", "C0098"),
+    ("Contrato de suministro: ES 0098 1234", "REFERENCIA", "ES 0098 1234"),
+    ("Santiago, 31 de diciembre de 2026", "LUGAR", "Santiago"),
+    ("REF-1. Villainventada del Río, a 3 de mayo de 2026", "LUGAR", "Villainventada del Río"),
     ("nº de empleado EMP-0042", "ID_EMPLEADO", "EMP-0042"),
     ("domicilio en Calle Mayor 10, 3º A, 28013 Madrid", "DOMICILIO", "Calle Mayor 10, 3º A"),
     ("Soluciones Digitales Iberia S.L., con CIF", "EMPRESA", "Soluciones Digitales Iberia S.L."),
@@ -146,6 +160,13 @@ def test_places():
     "adaptación del puesto de trabajo.",                       # "puesto de" + "trabajo"
     "el puesto de trabajo de la Trabajadora",
     "CONTRATO DE TRABAJO",
+    "la referencia 3 del anexo",
+    "un contrato de 40 horas y un pedido de 300 unidades",
+    "Presupuesto: 2026",
+    "Contrato PERSONA_1 y expediente: DNI_1",
+    "Referencia: [REFERENCIA_1]",
+    "el expediente se cerrará en breve",
+    "Su cliente: pendiente de asignar",
 ])
 def test_no_false_positives(text):
     assert kinds(text) == []
@@ -154,6 +175,20 @@ def test_no_false_positives(text):
 def test_employment_verb_does_not_turn_places_or_people_into_companies():
     assert kinds("trabaja en Madrid") == [("LUGAR", "Madrid")]
     assert kinds("contratado por Pedro Sánchez") == [("PERSONA", "Pedro Sánchez")]
+
+
+def test_a_code_keeps_dates_amounts_and_people_apart():
+    assert kinds("Contrato: 14/03/2026") == [("FECHA", "14/03/2026")]
+    assert kinds("Presupuesto: 1.200 euros") == [("IMPORTE", "1.200")]
+    assert kinds("Referencia: 12345678Z") == [("DNI", "12345678Z")]
+    assert kinds("Vino ayer. Lucía Martín, 3 de mayo de 2026")[0] == ("PERSONA", "Lucía Martín")
+
+
+def test_a_code_is_hidden_also_without_its_label():
+    text = "Referencia: AB-2026-00123. Al pagar indique AB-2026-00123."
+    known = pii.build_known(pii.detect(text, RULES), RULES)
+    out = pii.anonymize_text(text, RULES, known, pii.Labeler())
+    assert out == "Referencia: [REFERENCIA_1]. Al pagar indique [REFERENCIA_1]."
 
 
 def test_form_labels_are_not_part_of_names():
@@ -182,6 +217,10 @@ def test_same_person():
     ("Fecha alta", "FECHA"),
     ("DNI/NIE", "DNI"),
     ("Salario bruto anual", "IMPORTE"),
+    ("Referencia", "REFERENCIA"),
+    ("Nº de cliente", "REFERENCIA"),
+    ("Cliente", "EMPRESA"),
+    ("Tipo contrato", None),
     ("Departamento", None),
 ])
 def test_header_classification(header, kind):

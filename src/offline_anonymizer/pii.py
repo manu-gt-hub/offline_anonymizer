@@ -23,7 +23,7 @@ import yaml
 from offline_anonymizer import presidio
 from offline_anonymizer.characters import compose, readings
 from offline_anonymizer.dictionary import Dictionary
-from offline_anonymizer.people import People
+from offline_anonymizer.people import People, fold, is_listed, is_word, loose
 
 RULES_PATH = Path(__file__).with_name("rules.yaml")
 # Labels written in place of sensitive data, e.g. [PERSONA_1].
@@ -332,9 +332,9 @@ NAME_LINKS = {"DE", "DEL", "LA", "LAS", "LOS", "Y"}
 
 def _name_tokens(value: str) -> tuple[set[str], list[str]]:
     """(name words, initials) of a person mention: 'M. J. Sánchez' ->
-    ({'SÁNCHEZ'}, ['M', 'J'])."""
+    ({'SANCHEZ'}, ['M', 'J'])."""
     names, initials = set(), []
-    for tok in re.findall(r"[^\W\d_]+\.?", compose(value).upper()):
+    for tok in re.findall(r"[^\W\d_]+\.?", fold(compose(value)).upper()):
         word = tok.rstrip(".")
         if len(word) == 1:
             initials.append(word)
@@ -353,6 +353,18 @@ def same_person(mention: str, person_key: str) -> bool:
     return bool(names) and names <= person and all(any(p[0] == i for p in person) for i in initials)
 
 
+def _in_lower_case(parts: list[str], i: int) -> re.Pattern:
+    """The word `i` of a name as it is written in a chat ("ferrandiz"), with the words of the name that
+    go with it ("eudald ferrandiz"), which alone could be ordinary ones. Not inside an address of
+    the web, an email or a path, which are hidden whole."""
+    before = after = ""
+    for p in parts[:i]:
+        before = rf"(?:{before}{loose(p)}[\s-])?"
+    for p in reversed(parts[i + 1:]):
+        after = rf"(?:[\s-]{loose(p)}{after})?"
+    return re.compile(rf"(?<![\w@/._-]){before}{loose(parts[i])}{after}(?![\w@/_-]|\.\w)", re.IGNORECASE)
+
+
 def build_known(matches: list[Match], rules: Rules) -> list[Known]:
     """Turn detected values of propagated types into literal patterns."""
     known: dict[tuple[str, str], Known] = {}
@@ -369,16 +381,25 @@ def build_known(matches: list[Match], rules: Rules) -> list[Known]:
             if key == m.key and key not in persons:
                 persons.append(key)
         tokens = m.key.split()
-        full = r"(?<!\w)" + r"\s+".join(map(re.escape, tokens)) + r"(?!\w)"
+        # A whole name, also without its accents
+        words = map(loose if m.kind == "PERSONA" and len(tokens) > 1 else re.escape, tokens)
+        full = r"(?<!\w)" + r"\s+".join(words) + r"(?!\w)"
         known.setdefault((m.kind, m.key), Known(re.compile(full, re.IGNORECASE), m.kind, key))
         if m.kind == "PERSONA":
-            for part in re.split(r"[\s-]+", compose(m.value)):
+            parts = [p for p in re.split(r"[\s-]+", compose(m.value)) if p]
+            for i, part in enumerate(parts):
                 if len(part) >= rules.name_part_min_length and part[0].isupper():
                     # Case-sensitive: only capitalized mentions of the name/surname
                     # ("Laura") and its all-caps form ("LAURA", signatures/headers).
+                    # With any accents, unless it is also a word: "Tomas" may not be "Tomás"
                     for variant in {part[0] + part[1:].lower(), part.upper()}:
-                        pat = re.compile(r"(?<!\w)" + re.escape(variant) + r"(?!\w)")
-                        known.setdefault((m.kind, "part:" + variant), Known(pat, m.kind, key))
+                        regex = re.escape(variant) if is_word(part) else "".join(
+                            loose(c, upper=c.isupper()) for c in variant)
+                        pat = re.compile(rf"(?<!\w){regex}(?!\w)")
+                        known.setdefault((m.kind, "part:" + regex), Known(pat, m.kind, key))
+                    if is_listed(part) and not is_word(part):
+                        known.setdefault((m.kind, "lower:" + loose(part)),
+                                         Known(_in_lower_case(parts, i), m.kind, key))
                     if len(part) >= 6 and part.isalpha():
                         # With spaces inside: "Mari Sol", "Q u i n t a n i l l a"
                         first, rest = re.escape(part[0].upper()), "".join(rf"\s?(?i:{c})" for c in part[1:])

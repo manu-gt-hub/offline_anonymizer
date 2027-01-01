@@ -9,7 +9,7 @@ All detection rules live in [`rules.yaml`](../src/offline_anonymizer/rules.yaml)
 | `disabled_types` | `[]` | Types that are neither anonymized nor checked, e.g. `[FECHA, IMPORTE]` to keep dates and amounts. |
 | `llm.keep` | `[FECHA, LUGAR, CARGO]` | Types the LLM prefilter leaves visible. Documents ignore it. `[]` hides everything. |
 | `propagate` | `[PERSONA, EMPRESA, DOMICILIO, LUGAR, CARGO]` | Once one of these values is found, it is searched literally in the whole file (a name found after "D." is also hidden in the signature). |
-| `name_part_min_length` | `4` | Each name/surname of a detected person with at least this many letters is also searched on its own ("la Sra. Martínez"), in Title case and UPPER case. |
+| `name_part_min_length` | `4` | Each name/surname of a detected person with at least this many letters is also searched on its own ("la Sra. Martínez"), in Title case and UPPER case, with or without its accents. Also in lower case, if it is on the lists of `names.txt` and is not an ordinary word ("ferrandiz", but not "marcos"). |
 | `pdf.remove_images` | `true` | Remove every image from PDFs (signatures, ID scans, scanned pages). If `false`, image-only pages are left untouched and **fail verification**. |
 | `excel_content_detection.enabled` | `true` | Classify spreadsheet columns with unknown headers by their contents. |
 | `excel_content_detection.min_ratio` | `0.6` | Share of values that must each be a single sensitive item of the same type. |

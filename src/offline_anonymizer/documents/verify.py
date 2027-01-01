@@ -146,9 +146,10 @@ def _lost_words(source: Path, staged_words: list[list[str]], rules: Rules) -> in
                   for w in words[max(bisect_right(starts, m.start) - 1, 0):bisect_left(starts, m.end)]
                   if w[3] > m.start}
         # Not the slanted ones: a watermark may lose the letters that are under a value
-        kept = Counter(w for place, w, start, _, glyphs in words
-                       if start < once and not glyphs and re.search(r"\w\w", w)
-                       and tuple(place) not in hidden)
+        # Nor the labels of a source that was anonymized before: they are taken out of both sides
+        kept = Counter(part for place, w, start, _, glyphs in words
+                       if start < once and not glyphs and tuple(place) not in hidden
+                       for part in LABEL_ANYWHERE.sub(" ", w).split() if re.search(r"\w\w", part))
         lost += (kept - Counter(LABEL_ANYWHERE.sub(" ", " ".join(staged)).split())).total()
     return lost
 

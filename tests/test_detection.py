@@ -49,6 +49,14 @@ def kinds(text, known=None):
     ("cliente nº 4471-B", "REFERENCIA", "4471-B"),
     ("código de contrato C0098", "REFERENCIA", "C0098"),
     ("Contrato de suministro: ES 0098 1234", "REFERENCIA", "ES 0098 1234"),
+    ("Asunto n.º AB/26-0098/C", "REFERENCIA", "AB/26-0098/C"),
+    ("según los autos n.º 417/2026 del juzgado", "REFERENCIA", "417/2026"),
+    ("en el procedimiento ordinario 417/2026", "REFERENCIA", "417/2026"),
+    ("Diligencias previas nº 98/26", "REFERENCIA", "98/26"),
+    ("historia NHC 4400123", "REFERENCIA", "4400123"),
+    ("N.I.G.: 99999 00 4 2026 0001234", "REFERENCIA", "99999 00 4 2026 0001234"),
+    ("AB/26-0098/C · Página 1", "REFERENCIA", "AB/26-0098/C"),
+    ("conforme a XYZ-2026/00417.", "REFERENCIA", "XYZ-2026/00417"),
     ("Santiago, 31 de diciembre de 2026", "LUGAR", "Santiago"),
     ("REF-1. Villainventada del Río, a 3 de mayo de 2026", "LUGAR", "Villainventada del Río"),
     ("nº de empleado EMP-0042", "ID_EMPLEADO", "EMP-0042"),
@@ -167,6 +175,11 @@ def test_places():
     "Referencia: [REFERENCIA_1]",
     "el expediente se cerrará en breve",
     "Su cliente: pendiente de asignar",
+    "un recurso contra la ley 39/2015 y el artículo 22/3",
+    "el recurso 3 del anexo y la parte 2 del acta",
+    "según la norma ISO/27-0413 y la directiva UE/2016/679",
+    "abierto 24/7, con una nota de 8/10 y una tensión de 120/80",
+    "asunto: reunión del equipo",
 ])
 def test_no_false_positives(text):
     assert kinds(text) == []
@@ -204,7 +217,43 @@ def test_propagation_keeps_one_label_per_person():
     assert out == "D. [PERSONA_1]; firmado [PERSONA_1]; [PERSONA_1]"
 
 
+def hide_with(name, text):
+    """`text` in a file where `name` has been found, for example by the model."""
+    known = pii.build_known([pii.Match("PERSONA", name, 0, 0, pii.normalize(name))], RULES)
+    return pii.anonymize_text(text, RULES, known, pii.Labeler())
+
+
+@pytest.mark.parametrize("name, text, out", [
+    ("Breixo Ferrándiz Oubel", "habla breixo ferrandiz hoy", "habla [PERSONA_1] hoy"),
+    ("Breixo Ferrándiz Oubel", "viene ferrandiz hoy", "viene [PERSONA_1] hoy"),
+    ("Breixo Ferrándiz Oubel", "FERRANDIZ. Viene Ferrandiz", "[PERSONA_1]. Viene [PERSONA_1]"),
+    ("Breixo Ferrandiz Oubel", "viene Ferrándiz hoy", "viene [PERSONA_1] hoy"),
+    ("Ángel Prado Rubio", "vino angel prado rubio", "vino [PERSONA_1]"),
+    ("Ana Muñoz-Echevarría", "firma echevarria hoy", "firma [PERSONA_1] hoy"),
+])
+def test_a_name_already_found_is_hidden_in_lower_case_and_without_accents(name, text, out):
+    assert hide_with(name, text) == out
+
+
+@pytest.mark.parametrize("name, text", [
+    ("Nieves Blanco Cuesta", "las nieves de enero, el papel blanco y la cuesta"),
+    ("Marcos Prado Fuentes", "los marcos de las puertas, un prado y las fuentes"),
+    ("Tomás Rosa Bello", "Tomas la pastilla y pides las tomas de agua"),
+    ("Breixo Claras Oubel", "las claras del huevo"),        # not on the lists: it may be a word
+    ("Lucía Peña", "ella lucía un abrigo y le dio pena"),
+])
+def test_a_name_that_is_also_a_word_is_not_hidden_in_lower_case(name, text):
+    assert hide_with(name, text) == text
+
+
+def test_a_name_in_lower_case_does_not_split_an_email_or_an_address():
+    for whole in ("breixo.ferrandiz@example.com", "https://example.com/ferrandiz/breixo"):
+        out = hide_with("Breixo Ferrándiz Oubel", f"Escribe a {whole} hoy")
+        assert out in ("Escribe a [EMAIL_1] hoy", "Escribe a [URL_1] hoy")
+
+
 def test_same_person():
+    assert pii.same_person("J. Ferrandiz", "JAVIER FERRÁNDIZ RUIZ")
     assert pii.same_person("J. Ortega", "JAVIER ORTEGA RUIZ")
     assert pii.same_person("M. J. Sánchez Pérez", "MARÍA JOSÉ SÁNCHEZ PÉREZ")
     assert not pii.same_person("Pedro Martínez Ruiz", "LAURA MARTÍNEZ GÓMEZ")

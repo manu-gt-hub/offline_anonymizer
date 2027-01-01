@@ -59,6 +59,33 @@ def _lists() -> dict[str, frozenset[str]]:
     return {title: frozenset(words) for title, words in lists.items()}
 
 
+def is_word(name: str) -> bool:
+    """Also an ordinary word, at least in lower case: "marcos", "nieves"."""
+    return fold(name) in _lists()["also_words"] or fold(name) in _lists()["also_lower"]
+
+
+def is_listed(name: str) -> bool:
+    return any(fold(name) in _lists()[x] for x in ("first", "last", "first_other", "last_other"))
+
+
+# The letters that `loose` takes for the same one
+_ACCENTED: dict[str, str] = {}
+for _c in map(chr, range(0xC0, 0x250)):
+    if _c.islower() and len(_plain := fold(_c)) == 1 and _plain.isascii() and _c != _plain:
+        _ACCENTED[_plain] = _ACCENTED.get(_plain, "") + _c
+
+
+def loose(word: str, upper: bool = False) -> str:
+    """Regex of a word with any accents or none. An "ñ" is another letter: "Peña" is not "Pena"."""
+    out = []
+    for c in word.lower():
+        plain = c if c == "ñ" else fold(c)
+        same = plain + _ACCENTED.get(plain, "").replace("ñ", "") if len(plain) == 1 else c
+        same = "".join(x.upper() for x in same if len(x.upper()) == 1) if upper else same
+        out.append(f"[{same}]" if len(same) > 1 else re.escape(same))
+    return "".join(out)
+
+
 class _Token:
     __slots__ = ("text", "start", "end", "folded", "parts", "capital", "upper", "initial")
 

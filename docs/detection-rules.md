@@ -16,7 +16,7 @@ The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different l
 
 | Type | Examples | How |
 |---|---|---|
-| `PERSONA` | `D. Javier Ortega Ruiz`, `Fdo.: …`, `Nombre: …`, `Marta Ruiz Navarro`, `LAURA MARTÍNEZ GÓMEZ`, `Pedro Sánchez`, `J. Ortega`, `Sonia` | Titles and signatures; labels such as `Nombre:` or `Contacto de emergencia:`; first-name list followed by capitalized words; capitalized word + surname list; initials + surname; known first names alone; then propagation of every name part |
+| `PERSONA` | `D. Javier Ortega Ruiz`, `Fdo.: …`, `Nombre: …`, `Marta Ruiz Navarro`, `LAURA MARTÍNEZ GÓMEZ`, `Pedro Sánchez`, `J. Ortega`, `Sonia` | Titles and signatures; labels such as `Nombre:` or `Contacto de emergencia:`; first-name list followed by capitalized words; capitalized word + surname list; initials + surname; known first names alone; then propagation of every name part, also without its accents and, if it is on the lists and is not an ordinary word, in lower case |
 | `CLAVE` | API keys and private keys, `contraseña: Verano-2026!`, `la clave es …`, `El PIN es 7306`, `CVV 582`, `el código de detrás es 582`, `4111 1111 1111 1111 09/29 582`, `código 402 118 por SMS`, `Authorization: Basic …`, `postgres://user:password@host` | Format; for the rest, the word before it. After "es" it has to look like a password (a digit, a sign or mixed case) |
 | `DNI` | `12345678Z`, `12.345.678-Z`, `12345678 z`, any groups (`4177 2056 P`), one digit in each box, in words (`el DNI es uno dos tres…`), `identity card AX12345BC` | Format. With unusual separators, only if the letter is right |
 | `NIE` | `Y2345678W`, `Y/2345678/W` | Format. With unusual separators, only if the letter is right |
@@ -25,7 +25,7 @@ The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different l
 | `PASAPORTE` | `pasaporte PAB123456`, `passport 512345678`, the lines `P<ESPRUIZ<<MARTA<<<` at its foot | Context + format |
 | `TARJETA_SANITARIA` | `Tarjeta sanitaria BBBB910314QT0012`, four letters and 10 to 12 digits | Context + format |
 | `CATASTRO` / `CUPS` / `BASTIDOR` | `9872023VH5797S0001WX`, `ES0021…`, `bastidor VF1AB000812345678` | Format |
-| `REFERENCIA` | `Referencia: AB-2026-00123`, `Expediente nº 2026/0123`, `Nº de cliente: 4471`, `código de contrato C-0098` | Context (reference, case, contract, policy, invoice, order, customer…) + a code of three characters or more with a digit; then propagation |
+| `REFERENCIA` | `Referencia: AB-2026-00123`, `Expediente nº 2026/0123`, `Nº de cliente: 4471`, `código de contrato C-0098`, `autos n.º 417/2026`, `NHC 4400123`, `AB/26-0098/C` | Context (reference, case, contract, policy, invoice, order, customer, court case, medical record…) + a code of three characters or more with a digit; letters, year and number with a `/`, also without context; then propagation |
 | `ID_EMPLEADO` | `nº de empleado EMP-0042` | Context |
 | `NSS` | `28/12345678/90` | Format |
 | `CCC` | `28/1234567/89` | Format |

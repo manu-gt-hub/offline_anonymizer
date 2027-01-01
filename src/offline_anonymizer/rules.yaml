@@ -137,6 +137,12 @@ definitions:
   # These also go before a name, so they need "nº", "código"... ("Nº de cliente: 4471")
   CODE_OWNERS: '(?:cliente|client[ea]|soci[oa]|abonad[oa]|paciente|alumn[oa]|proveedor|asegurad[oa]|{{CODE_LABELS}})'
   CODE_NUMBER: '(?:n[ºo°]\.?|n\.º|núm\.?|num\.?|número|numero|código|codigo|cód\.?|cod\.?|id\.?)'
+  # The number of a case at a court, the police, an insurer... "parte 3" or "recurso 2" are not one: they
+  # need "nº" or a year ("autos 417/2026")
+  CASE_LABELS: '(?:asunto|autos|procedimiento|diligencias|atestado|recurso|acta|parte|incidencia|reclamación|reclamacion|denuncia|querella|demanda|causa|sumario|juicio|rollo|ejecución|ejecucion|protocolo|queja)'
+  COURT_LABELS: '(?:autos|procedimiento|diligencias|atestado|recurso|denuncia|querella|causa|sumario|juicio|rollo|ejecución|ejecucion)'
+  # Letters that start the number of a law or a standard, which are public
+  PUBLIC_CODES: '(?:ISO|IEC|CEI|EN|UNE|DIN|ASTM|ANSI|NTP|CE|UE|EU|CEE|RD|RDL|LO|BOE|DOUE|CVE)'
   # A code has a digit. Not a date, a year on its own, an amount or a label such as PERSONA_1.
   CODE: '(?!\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?![\w/-]))(?!(?:19|20)\d{2}(?:-\d{2}-\d{2})?(?![\w/.-]*\w))(?![\d.,]+\s*(?:€|%|(?i:euros|eur|años|meses|días|horas|unidades)\b))(?!(?:[A-Z_]{5,}|BIC|CCC|CIF|CP|DNI|EDAD|IBAN|IP|MAC|NIE|NIF|NSS|URL)_\d)(?:[A-Z]{1,5}\s(?=\d))?(?=[A-Za-z0-9/._-]{3})(?=[A-Za-z/._-]*\d)[A-Za-z0-9]+(?:[/._-]+[A-Za-z0-9]+)*(?:\s\d{3,}(?![\w/.,-]*[\d€]))*'
   # Street types (case-insensitive) for addresses.
@@ -332,6 +338,14 @@ patterns:
     regex: '(?<!\w)(?i:{{CODE_NUMBER}}\s*(?:de\s+|del\s+)?{{CODE_OWNERS}}\b\s*:?|{{CODE_OWNERS}}\s+{{CODE_NUMBER}}\s*:?)\s*(?P<v>{{CODE}})'
   - type: REFERENCIA     # nothing in between: it has to look like a code ("expediente 2026/0123", not "contrato 300")
     regex: '(?<!\w)(?i:{{CODE_LABELS}})\b\.?\s+(?P<v>(?=[\w.]*[/-]|\d*[A-Za-z]|\d{5}){{CODE}})'
+  - type: REFERENCIA     # "asunto n.º AB/26-0098", "diligencias previas nº 417/2026"
+    regex: '(?<!\w)(?i:{{CASE_LABELS}})(?:\s+[{{LOWER}}]+){0,2}?\s*(?i:{{CODE_NUMBER}})\s*:?\s*(?P<v>{{CODE}})'
+  - type: REFERENCIA     # "autos 417/2026", "procedimiento ordinario 45/2026-B", but not "recurso contra la ley 39/2015"
+    regex: '(?<!\w)(?i:{{COURT_LABELS}})(?:\s+(?!(?:contra|ley|de|del|la|el|al|según|segun|real|decreto|orden)\b)[{{LOWER}}]+){0,2}\s*:?\s*(?P<v>(?!0\d/)\d{1,7}/(?:19|20)\d{2}(?:-[A-Z0-9]{1,4})?)(?![\w/])'
+  - type: REFERENCIA     # medical record and court case: "NHC 4400123", "NIG: 99999 00 4 2026 0001234"
+    regex: '(?<!\w)(?:NHC|N\.\s?H\.\s?C\.|NIG|N\.\s?I\.\s?G\.)\s*(?i:{{CODE_NUMBER}})?\s*[:#]?\s*(?P<v>\d(?:[\s./-]?\d){3,22}(?:[/-][A-Z0-9]{1,4})?)(?!\w)'
+  - type: REFERENCIA     # on its own, if it has letters, a year, a number and a "/": "AB/26-0098/C"
+    regex: '(?<![\w/.:-])(?!{{PUBLIC_CODES}}[/-])(?=[A-Z0-9-]*/)[A-Z]{1,6}[/-](?:\d{2}|(?:19|20)\d{2})[/-]\d{2,7}(?:[/-][A-Z0-9]{1,5})?(?![\w/-])'
   # --- Vehicles ---
   - {type: MATRICULA, regex: '\b\d{4}[\s-]?[BCDFGHJKLMNPRSTVWXYZ]{3}\b'}         # 1234 BCD
   - {type: MATRICULA, regex: '\b[A-Z]{1,2}-\d{4}-[A-Z]{1,2}\b'}                  # M-1234-AB

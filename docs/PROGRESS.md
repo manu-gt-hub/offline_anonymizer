@@ -13,6 +13,11 @@ Entry format:
 
 ---
 
+## 2027-01-01 — Names in lower case or without accents, and case numbers
+**Done:** (1) a name already found in a document is also hidden without its accents and, if it is on the lists, in lower case, with the words of the name that go with it. Not if it is also an ordinary word: new list `also_lower` in `names.txt` (1,141 words, found by comparing the lists with a Spanish and an English spelling dictionary). (2) `REFERENCIA` also finds numbers of court cases and medical records, and codes with letters, a year, a number and a "/" that have nothing before them.
+**Verified:** on a Raspberry Pi 4, the tests of this version and the two hard PDFs, with the names found by GLiNER. In the new one, values of the answer key that are still readable whole: 25 before and 21 now (35 and 30 with the rules alone). In both PDFs, nothing else changed. Benchmark: the same as before, 63 of 97 words and 4 of 20 texts. Not tested with real documents.
+**Next / open questions:** a name that is not on the lists ("garbi") is only hidden in lower case next to one that is. A name of one word that is also a common one ("Paz") was already hidden in lower case too, and still is. Land registry data (volume, book, page) is not looked for.
+
 ## 2027-01-01 — A document that was anonymized before
 **Done:** `verify` rejected a PDF that already had labels, such as the output of a previous run ("180 word(s) that are not sensitive are missing"), although nothing was lost. The labels were taken out of the words of the output, but not of those of the source. Now they are taken out of both, and a word that is really lost is still reported.
 **Verified:** on a Raspberry Pi 4, `tests/test_hard_cases.py` passes (133 tests), with a new one that anonymizes a PDF twice and then takes out some words. Two invented PDFs of 3 pages, already anonymized, were rejected before and pass now. The rest of the tests run in CI. Not tested with real documents.

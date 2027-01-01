@@ -1351,3 +1351,74 @@ toledo tomas tono toro torre torres transito triana trillo trinidad tu tudela ul
 valenciano valentina valero valle valles vaquero vara vega vela vera verde verdugo vi viana victor victoria
 vidal villa vina viola violeta virginia visitacion vito vives vizcaino vu walker ward washington west white
 wise wood woods wu yan young yu yuste zamora zamorano zapata zaragoza
+
+[also_lower]  # other names that are words too, when written in lower case ("marcos", "lucía", "bean")
+abada abarca abate abba abrego abuzar acedo acuna adamo adan adonis adora aedo agata agate aguero aguila
+ahumada alamo albano albina albino albornoz alfonsina aliaga aline alis alistar alla allana allende almagro
+almendra aloba altera alzate amando amara amaro amber amble amina amine amores amrita anca anda anemona
+angelica angelina angelino angulo anis ante antia antic aparecida apollo aragones aran arana arboleda arcan
+arce archer argento aria arias armando aron arribas artemisa artigas asir asma asta auger augusta augusto
+aurea aurelia aurica autumn azcona azocar azucena baba babel baca bacia badal bail bailey bajan bala balan
+balas balay ball ballesteros baltas baptist baptista barbara barbe barbel barber barbera baria baric barker
+barman baro barral barre barreda barrena barria barriga barron barros barroso barton basa basic basil basilio
+bass basso baster bates bath batista bauza bayo bean beard beata bebe becerra beck beer begum belen bell
+bellido bender benes benigna benigno berengario berg berrada berran berre berrocal berry bertha bielas bien
+bigot bilge billy bina birch bird bisar blanch blank blessing block blot boba bobby bogus bond bonnet booth
+bora borak borde borra borras botella botica bourdon bourgeois bowman bozo brach brad bramante branch brandy
+bray brent breton brewer bright brinda brit brock bruce bruna brunet buck buenaventura bull bullock burgess
+burke burton bustos butcher butler butte cabala cabanas cabrero caga cain calcedonio caldera camelia camilla
+campano canas cannon cantillo capone cares carey carina carl carmine carol carrasco carrero carrillo carrion
+carrizo carter casanova casares castano catalan cazares cebo ceja celinda cenan centeno cepeda cerda cerna
+cesar cespedes chad chaman chamberlain chamorro chandler chapa chaparro chapman char charity charles cherry
+chevalier chita choque christie chucho church ciani cias cicala cisterna cisternas clarisa clay clemencia
+clement clementina cline cocci codina cofre colas cole coles colic colin coll collazo colleen collet collier
+combi comfort company consuela conte cooper cord cordula cornejo cornel corrales corredor correr cortese coste
+cousin couturier crane crin crina crispi cristiano cruces curro curry curt dada daisy dale dalla dallara dana
+dang danish dante dara daria darling dash date davenport deep dejan dela derrick dewan diamond dias dima ding
+dino dirk dita divan doctor dolly domino dona donaire dong donoso doria dorna draga dragan drago dragos drake
+drew drop drub druso duda duke dulas dumas durante duras duro dyer ebony edit eider eligio eliseo ella else
+elver encarna enes engin eral escalona escolano esparta esparza espinal espino estay estela ester estera estes
+evangelista evita facundo falco falcon fang fanny faras farina fella fellah fermi ferrada ferrando ferrara
+fidos fierro filar filas finch fito florea florin font ford forero forjan forma forum foster frado franc
+franca frances freeman freia freire frey frias front frost frutos fuller fuma fura gaby galan galica gall
+gallegos galon galos gamble gang ganga garba garibaldi garner garrison garza gascon gaya gemma gene gentry
+germana germano ghazi giles gill glauco gleba glen goda gola golas golden gong good goodman goral grab graban
+grabara grabas graciana graciano graham gral granado graves greca greco greenwood griego griffin grit gros
+gross grosz grunt grupa guardado guijarro gula gulper gunsel guyot hadas hale hardy harm harsh hart hayward
+hazel heath heather hedi hemal heraldo herma herring herve hervia hinca hines holder holm holt hong honore
+hood hoover hora horn horst house hovel huff hull hung hunt hurley hurst husmen iban imam imane inga
+inmaculada ionica iria izan jack jacuzzi jade jalees jama jaque jara jaros jasmine jazmin jill jodi junk juras
+jure juvenal kadi kaiser kale kamala kibe kike killer knight kohl kurda labra lada lagos lais lamas lamb
+lambert lament lamine lampa lana lance landa lang langa lasa lascar lata lato lazar lazaro laze lazo leach
+lees leila lelas lema lena lene leona leone leontina leos lesna levy lian liana liban liber liberto libia
+lidia ligas lila lilo lima limon linares lira lisa llamas loba lobos logan lombardo loos loot lord lore losada
+love lower lowery loyal luce lucia lucian lucio lucky luengo lumbreras lupina lynch macan macaria mace mach
+macha machado macheta machon machuca madden madera madura magic maillot maja majos mala malas malina mall
+mallet mamen manan mancilla manco manda mane mani manning mantilla mara marcia marciano marcio marcos mare
+mares marga margas marica marine marmol maron marten masar mascaro mason master matea mato matula maura maxim
+maxwell maya mayoral mazan medic mejer melero melina mella mellado melo melody melton mercadante mercer
+merchant merle mesic meta meza miara micha mies mihrab mijo mike milan mile miller millet milo mimica mira
+miren miro miron mise mitica mitra moles moll molly mona monja montano moody morabito moraga morais moran
+morar morcillo more morel morera morillo moron morrow morse moscarda mota moulin moya mucha mude mullen muni
+musa nacer nada nades nadir nail napolitano narciso nava navas nazi negrete nereida neto nick nickel nicol
+nievo nina noguera nubia nurser olas olea olivas olive olivera oliveras opas ordenes osada oscuro over paca
+pace pacia padilla padron palazzo pall palla pallares palomares pandit panfilo pant para parada parda parejo
+parent parkin parry partida pasten patience patty pavon pavone pazos peace peacock peck pedrero peer peinado
+pela pellico penar peng penny pepita peralta pere peri perlita pero peros perry persico pesa petar petit petty
+pichon pier pierce pili ping piran pires pisano planas planeta pollard pomares pompa pompeo ponce popa pope
+porcel porras porter portilla porto potter poza pozuelo prat preciado pres priego proctor puentes puga pujadas
+pula pulgar puto putz qadi quesada quijada quintero quinteros raba rabea rabee rabi rabia racha rada raed
+rafal rafee rafia raid raja rajan rama randy rapa rascon rattan ravel raven rayen rebolledo regalado reguera
+regulo reis remo rene reni retamal retamales reza rica rick rickey riddle ring riojas rishi riza roach robin
+robledo roce roche roda rode rodenas romana romo rompa rosada rosemary roso rout roux roza rozas rubin rush
+rust sabatino sabela sabin sachar salami salgado sali sally salma salmi salmon saluda salva salvo sama sandal
+sane sanja sans sanudo sapa saran sarmiento sarna sass sauceda savage savant sawyer scarlet sean seda segui
+senator serena serge serine serna server seta seven sever sevillano sexton shah sharp shaw shelly sherry
+shroff sian side singleton sito skinner sobrero solano soldo sole solera sonad song soprano sorbian sosa
+spence stark stas stein stela stout such suda sunder sura swift tabea taha tailor tali tang tank tanner tapia
+tara taras tasar tasca tata tate tejas tena tenorio tepes terrazas terry tesar till tilo timo tina tino tobar
+tola toldo toma toman tome tomo topa topic tormo torrent tosi toso tosto traian traversa tron troy tucker tuda
+tulio turner tusk underwood undine urban usame vaca vahar valentine vanda vang varas varga vasa vasco veas
+veda veer veis vejar venera vento verdejo verga veta vidas viera vigil vinas viveros wade wadi waldo wall
+wally ware warmer warren warrior waters weaver whitehead willy winter wolf wolfram wright yang yogi york zampa
+zaraza zebec zero

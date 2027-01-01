@@ -17,7 +17,7 @@ The LLM prefilter is stricter: `Martínez` and `Laura Martínez` get different l
 | Type | Examples | How |
 |---|---|---|
 | `PERSONA` | `D. Javier Ortega Ruiz`, `Fdo.: …`, `Nombre: …`, `Marta Ruiz Navarro`, `LAURA MARTÍNEZ GÓMEZ`, `Pedro Sánchez`, `J. Ortega`, `Sonia` | Titles and signatures; labels such as `Nombre:` or `Contacto de emergencia:`; first-name list followed by capitalized words; capitalized word + surname list; initials + surname; known first names alone; then propagation of every name part |
-| `CLAVE` | API keys and private keys, `contraseña: Verano-2026!`, `la clave es …`, `El PIN es 7306`, `CVV 582`, `código 402 118 por SMS`, `Authorization: Basic …`, `postgres://user:password@host` | Format; for the rest, the word before it. After "es" it has to look like a password (a digit, a sign or mixed case) |
+| `CLAVE` | API keys and private keys, `contraseña: Verano-2026!`, `la clave es …`, `El PIN es 7306`, `CVV 582`, `el código de detrás es 582`, `4111 1111 1111 1111 09/29 582`, `código 402 118 por SMS`, `Authorization: Basic …`, `postgres://user:password@host` | Format; for the rest, the word before it. After "es" it has to look like a password (a digit, a sign or mixed case) |
 | `DNI` | `12345678Z`, `12.345.678-Z`, `12345678 z`, any groups (`4177 2056 P`), one digit in each box, in words (`el DNI es uno dos tres…`), `identity card AX12345BC` | Format. With unusual separators, only if the letter is right |
 | `NIE` | `Y2345678W`, `Y/2345678/W` | Format. With unusual separators, only if the letter is right |
 | `NIF` | `K1234567L` (K/L/M) | Format |
@@ -59,7 +59,7 @@ Letters of another alphabet that look the same, invisible characters and spaces 
 
 ### What a PDF does not show
 
-Text of the colour of its background is taken out of the PDF, because it can be copied. Vertical text is read apart. The columns of a table are not joined into one value.
+Text of the colour of its background, and what is in a layer that is turned off, is taken out of the PDF, because it can be copied. Vertical text is read apart. The columns of a table are not joined into one value.
 
 ### Spreadsheets (Excel / CSV)
 
@@ -77,13 +77,13 @@ Text of the colour of its background is taken out of the PDF, because it can be 
 - **`--names` in documents** is used to anonymize, not to verify: `verify` checks only with the deterministic sources.
 
 - **Names without any clue.** A name that is not on the lists, has no title, relative or label and does not appear elsewhere in the file (or in a name column) is missed. In the benchmark, made on purpose with uncommon names, the rules hide about two thirds of the words. `--names` finds more; `dictionary.yaml` is for the ones you know.
-- **`--names` can take common words for a name.** In the tests, "La base de datos" comes out as a company.
+- **`--names` can take common words for a name.** In the tests, "La base de datos" comes out as a company. People without a name ("El trabajador", "Doctor") are left alone, but a word that starts a sentence ("Camarero, la cuenta") can still be taken for one.
 - **False positives.** Capitalized phrases made of a list name and another capitalized word can be taken for a person. Add the offending word to `NOT_A_NAME`.
 - **Scanned PDFs.** There is no OCR. With `pdf.remove_images: true` (default) scanned pages are blanked; with `false` they are kept and fail verification.
 - **Unsupported formats.** `.docx`, `.odt`, `.ods`, images and e-mails are not processed (they are reported as unsupported).
 - **Free-text context.** Sensitive facts expressed in prose (a diagnosis, a disciplinary reason) are not personal identifiers and are not detected.
 - **Layout.** PDF text is read line by line from left to right; multi-column layouts may join unrelated words, which can cause misses or false positives. Common form labels (`FORM_LABELS`: `Domicilio`, `Categoría`, `Centro`…) are never taken as part of a name, company or job title, which limits the damage.
-- **Codes without their label.** A code is found by the word before it. Alone, or under the header of a table in a PDF, it is missed, unless it appears elsewhere in the file with its label.
+- **Codes without their label.** A code is found by the word before it, or the three or four digits of a card also by what is said of them ("the back") or by the card number and expiry date before them. Alone, or under the header of a table in a PDF, it is missed, unless it appears elsewhere in the file with its label.
 - **Narrow labels.** In a PDF every label has the same size of letter. Between two words with no free space its letters are made narrower, and only for very short values also smaller: the text around it is never covered.
 - **Ambiguous job titles without context.** Lower-case words that are also adjectives (`técnico`, `comercial`, `oficial`, `responsable`, `auxiliar`…) are only detected after a context phrase (`como`, `categoría`, `puesto`…) or when capitalized, to avoid hiding `documento oficial` or `responsable del tratamiento`.
 - **Company names without any clue.** A company name with no legal form, no organisation word, no context phrase or employment verb and not in `KNOWN_COMPANIES` is missed (it is still propagated if detected once elsewhere in the file).

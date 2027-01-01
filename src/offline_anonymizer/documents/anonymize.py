@@ -48,6 +48,7 @@ from offline_anonymizer.documents.formats import (
     read_text,
     save_table,
 )
+from offline_anonymizer.documents.layers import remove_hidden_layers
 from offline_anonymizer.names import NameFinder
 from offline_anonymizer.pii import (
     Glyph,
@@ -232,9 +233,10 @@ def _scrub_pdf(doc: pymupdf.Document, remove_images: bool):
 
 
 def only_what_is_seen(doc: pymupdf.Document) -> pymupdf.Document:
-    """The document without the text that a reader does not show but the file keeps: cropped or
-    out of the page. Layers are dissolved: their text stays in the page, also if it was turned
-    off, so it is read and anonymized like the rest."""
+    """The document without the text that a reader does not show but the file keeps: in a layer that
+    is turned off, cropped or out of the page. The other layers are dissolved: what they have stays
+    in the page, so it is read and anonymized like the rest."""
+    remove_hidden_layers(doc)
     for n, layer in enumerate(doc.get_ocgs(), start=1):
         doc.xref_set_key(layer, "Name", f"(Layer {n})")
     doc.xref_set_key(doc.pdf_catalog(), "OCProperties", "null")

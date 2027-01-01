@@ -51,7 +51,7 @@ src/offline_anonymizer/
   prefilter.py            hide before an LLM, restore after: texts, JSON, whole requests
   gateway.py              the prefilter as a local HTTP server; list of approved providers
   __main__.py             command line
-  documents/              PDF, Excel, CSV, text: anonymize, verify, pipeline, formats, samples
+  documents/              PDF, Excel, CSV, text: anonymize, verify, pipeline, layers, formats, samples
 tests/benchmark.py        how many invented names are hidden, words hidden too, time and memory
 tests/                    detection, prefilter, gateway (with a fake provider), documents
 dictionary.example.yaml   the real dictionary.yaml is git-ignored

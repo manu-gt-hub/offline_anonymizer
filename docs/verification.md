@@ -22,7 +22,7 @@
 
 The original is found in `--source` (default `data/input/`) by name (`x.xls` or `x.xlsm` in `input/` matches `x.xlsx` in `staging/`). If it is missing, the cross-check is skipped and the console says so; the other checks still run.
 
-**Layers of a PDF are dissolved.** The text of a layer that was turned off is anonymized like the rest, and it becomes visible in the result.
+**Layers of a PDF are dissolved.** What is in a layer that is turned off (text, drawings and images) is taken out, because a reader does not show it but it can be copied. The rest stays in the page and is anonymized. What counts is how the document opens: a layer that the reader would have to turn on is lost.
 
 **Slanted text of a PDF** (a watermark) is hidden letter by letter, so the lines that it crosses stay. If there is no way to do it without touching them, the file is rejected. A watermark may itself lose letters that are not data. The check of missing words does not look at slanted text, nor at the pages of a tagged PDF with replacement text (`ActualText`).
 

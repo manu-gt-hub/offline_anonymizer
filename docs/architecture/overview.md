@@ -42,7 +42,7 @@ sequenceDiagram
 | `names.py` | GLiNER with ONNX Runtime, without PyTorch. |
 | `prefilter.py` | `hide` and `restore` for a text, a JSON or a whole request. |
 | `gateway.py` | The prefilter as an HTTP server, and the list of providers a request can go to. |
-| `documents/` | `anonymize` (real redaction in PDF, cells in Excel, metadata), `verify` (independent check), `pipeline` (both), `formats`, `samples` (fictitious documents). |
+| `documents/` | `anonymize` (real redaction in PDF, cells in Excel, metadata), `verify` (independent check), `pipeline` (both), `layers` (takes out the PDF layers that are turned off), `formats`, `samples` (fictitious documents). |
 
 ## Key design points
 

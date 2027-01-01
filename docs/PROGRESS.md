@@ -13,6 +13,11 @@ Entry format:
 
 ---
 
+## 2027-01-01 — Card codes without their name, PDF layers and fewer words taken for names
+**Done:** (1) `CLAVE` also finds the code of a card without the word CVV: "el código de detrás", "los tres números del reverso", or after the card number and its expiry date. (2) What is in a PDF layer that is turned off is taken out (`documents/layers.py`); before, it was anonymized and became visible. (3) GLiNER took "El trabajador" or "Doctor" for people: now a person found by the model needs a capital letter after an article, and something more than a title.
+**Verified:** on a Raspberry Pi 4, 423 tests passed and 4 were skipped (they need the model), before the last small change to the filter. With the model's scores for the benchmark, asking only for people: 95 of 97 words hidden and 4 of 20 texts without data changed, the same 4 as with the rules alone. In 14 other invented texts, not seen while writing the filter, the model still took something for a person in 5. On that Raspberry Pi, GLiNER takes 20 s for a page of 3,000 characters and 1.3 GB of memory. Not tested with real documents.
+**Next / open questions:** `verify` counts the words that `--names` hides in a PDF as lost, because it does not use the model: to be solved before using it with PDFs.
+
 ## 2026-12-31 — Text taken out by a watermark, and formats written loosely
 **Done:** a second hard PDF, with other invented data. (1) A slanted value, such as a name in a watermark, was redacted with the rectangle around it, which took out the lines that it crosses, and `verify` did not see it. Now it is redacted letter by letter, and `verify` rejects a PDF that lost words that are not data. (2) `DNI`, `NIE` and `IBAN` with any separators, if their control digits are right (`check` in `rules.yaml`), and phones, emails, addresses (also of other countries), passwords, codes, cards and `IMEI` (new type) in more formats. (3) A value split between two lines of a column of a PDF: its paragraphs are read again on their own.
 **Verified:** `bash scripts/check.sh` on Linux. The two hard PDFs pass `verify`; in the new one, 45 of 204 values are still seen, whole or in part (80 before, in a copy without the watermark, because the original was rejected). Not tested with real documents.

@@ -271,3 +271,109 @@ def test_a_value_split_between_two_lines_of_a_column(tmp_path):
     out = _run(tmp_path, draw)
     assert not any(part in out for part in ("41772", "056P", "WEST", "5698"))
     assert "ante dos testigos" in out and "cada mes" in out
+
+
+@pytest.mark.parametrize("text, code", [
+    ("El código de detrás es 417.", "417"),
+    ("código de detrás de la tarjeta: 417", "417"),
+    ("los tres números del reverso son 4 1 7", "4 1 7"),
+    ("Las cifras que hay en la parte de atrás de mi tarjeta son 417", "417"),
+    ("número de seguridad 4175", "4175"),
+    ("The code on the back of the card is 417", "417"),
+    ("417 es el código de detrás", "417"),
+    ("Paga con 4111 1111 1111 1111 09/29 417", "417"),
+    ("4111111111111111, 09/2029, 417", "417"),
+])
+def test_the_code_of_a_card_without_its_name(text, code):
+    assert ("CLAVE", code) in kinds(text)
+    assert code not in hidden(text)
+
+
+@pytest.mark.parametrize("text", [
+    "La casa de detrás tiene 120 metros y la de atrás 340.",
+    "El código de barras tiene 128 líneas.",
+    "El número de páginas es 417 y el de detrás no se imprime.",
+    "Hay 300 números atrasados y 120 por detrás de la fila.",
+    "Los números de atrás: 12,50 cada uno.",
+])
+def test_other_numbers_are_not_the_code_of_a_card(text):
+    assert hidden(text) == text
+
+
+def test_an_amount_after_a_card_is_not_its_code():
+    assert ("CLAVE", "120") not in kinds("4111 1111 1111 1111 09/29 120 euros")
+
+
+def _layered(tmp_path, draw):
+    """(text of the result, bytes of every stream of the result)."""
+    source, target = tmp_path / "in.pdf", tmp_path / "out.pdf"
+    with pymupdf.open() as doc:
+        draw(doc, doc.new_page())
+        doc.save(source)
+    anonymize.anonymize_pdf(source, target, RULES)
+    assert verify.verify_file(target, source, RULES) == []
+    with pymupdf.open(target) as doc:
+        streams = b"".join(doc.xref_stream(x) or b"" for x in range(1, doc.xref_length())
+                           if doc.xref_is_stream(x))
+        return doc[0].get_text(), streams, doc[0].get_drawings()
+
+
+def test_a_layer_turned_off_is_taken_out_and_the_others_stay(tmp_path):
+    def draw(doc, page):
+        off, on = doc.add_ocg("Borrador", on=False), doc.add_ocg("Final")
+        page.insert_text((50, 100), "Esto se ve siempre")
+        page.insert_text((50, 130), "Nota interna que nadie ve (con ) paréntesis", oc=off)
+        page.draw_rect(pymupdf.Rect(50, 200, 90, 240), fill=(1, 0, 0), oc=off)
+        page.insert_text((50, 160), "Esto es la capa encendida", oc=on)
+        page.insert_text((50, 190), "Y esto va después")
+    text, streams, drawings = _layered(tmp_path, draw)
+    assert [line for line in text.splitlines() if line.strip()] == [
+        "Esto se ve siempre", "Esto es la capa encendida", "Y esto va después"]
+    assert b"interna" not in streams and not drawings
+
+
+def test_two_layers_in_the_same_place_leave_only_the_one_that_is_seen(tmp_path):
+    def draw(doc, page):
+        page.insert_text((50, 100), "Texto en otro idioma", oc=doc.add_ocg("A", on=False))
+        page.insert_text((50, 100), "Texto que se lee", oc=doc.add_ocg("B"))
+    text, *_ = _layered(tmp_path, draw)
+    assert text.strip() == "Texto que se lee"
+
+
+def test_a_form_and_a_group_of_layers_turned_off(tmp_path):
+    def draw(doc, page):
+        off = doc.add_ocg("Plano", on=False)
+        with pymupdf.open() as other:
+            other.new_page().insert_text((50, 100), "Plano antiguo")
+            page.show_pdf_page(page.rect, other, oc=off)
+        page.insert_text((50, 300), "Solo con el grupo", oc=doc.set_ocmd(ocgs=[off], policy="AllOn"))
+        page.insert_text((50, 400), "Siempre")
+    text, streams, _ = _layered(tmp_path, draw)
+    assert text.strip() == "Siempre"
+
+
+def test_what_is_taken_out_of_a_content():
+    from offline_anonymizer.documents.layers import _without
+
+    content = (b"q BT /F1 9 Tf (uno \\) BDC) Tj /OC /L#31 BDC /Span <</ActualText (dos)>> BDC (dos) Tj EMC "
+               b"1 2 (tres) \" (cuatro) ' 0 0 5 5 re W f EMC (cinco) Tj ET /X Do Q")
+    assert _without(content, {"L1"}, {"X"}).split() == (
+        b"q BT /F1 9 Tf (uno \\) BDC) Tj /OC /L#31 BDC /Span BMC  EMC "
+        b"1 Tw 2 Tc T* T* 0 0 5 5 re W n EMC (cinco) Tj ET  Q").split()
+
+
+@pytest.mark.parametrize("make, seen", [
+    (lambda doc, on, off: doc.set_ocmd(ocgs=[on, off], policy="AnyOn"), True),
+    (lambda doc, on, off: doc.set_ocmd(ocgs=[on, off], policy="AllOn"), False),
+    (lambda doc, on, off: doc.set_ocmd(ocgs=[on, off], policy="AnyOff"), True),
+    (lambda doc, on, off: doc.set_ocmd(ocgs=[on], policy="AllOff"), False),
+    (lambda doc, on, off: doc.set_ocmd(ve=["and", on, ["not", off]]), True),
+    (lambda doc, on, off: doc.set_ocmd(ve=["or", off, ["not", on]]), False),
+])
+def test_conditions_about_several_layers(tmp_path, make, seen):
+    def draw(doc, page):
+        condition = make(doc, doc.add_ocg("A"), doc.add_ocg("B", on=False))
+        page.insert_text((50, 100), "Con condiciones", oc=condition)
+        page.insert_text((50, 200), "Siempre")
+    text, streams, _ = _layered(tmp_path, draw)
+    assert text.split() == (["Con", "condiciones", "Siempre"] if seen else ["Siempre"])

@@ -5,7 +5,7 @@ import sys
 import pytest
 
 from offline_anonymizer import Dictionary, Prefilter
-from offline_anonymizer.names import FILES, NameFinder, model_dir
+from offline_anonymizer.names import FILES, NameFinder, _is_name, model_dir
 
 downloaded = pytest.mark.skipif(not all((model_dir() / f).is_file() for f in FILES),
                                 reason="run `offline-anonymizer download-model`")
@@ -14,6 +14,18 @@ downloaded = pytest.mark.skipif(not all((model_dir() / f).is_file() for f in FIL
 def test_without_the_model_it_does_not_start(tmp_path):
     with pytest.raises(FileNotFoundError, match="download-model"):
         NameFinder(tmp_path)
+
+
+@pytest.mark.parametrize("before, found, is_name", [
+    ("", "El trabajador", False), ("", "Mi madre", False), ("llama al ", "proveedor", False),
+    ("", "Doctor", False), ("", "el abogado del vecino", False), ("", "the tenant", False),
+    ("", "Estimado cliente", False), ("", "Querida Ximena", True),
+    ("con ", "gervasio", True), ("los ", "Villaescusa", True), ("", "la doctora Mondragón", True),
+    ("", "Las hermanas Baroja", True), ("", "señor Zurbarán", True),
+    ("dile a ", "nekane urrutikoetxea", True),
+])
+def test_what_the_model_finds_has_to_look_like_a_name(before, found, is_name):
+    assert _is_name(before + found, len(before), len(before + found)) is is_name
 
 
 @downloaded

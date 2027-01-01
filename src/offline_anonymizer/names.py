@@ -23,6 +23,14 @@ FILES = ("tokenizer.json", "gliner_config.json", MODEL)
 LABELS = {"person": "PERSONA", "organization": "EMPRESA", "location": "LUGAR", "address": "DOMICILIO"}
 MIN_SCORE = 0.6  # below this it starts to report common words
 WINDOW, OVERLAP = 200, 30  # words read at once, and shared between two readings
+# The model takes "El trabajador" and "Doctor" for people. They are not names: there is an article
+# and no capital letter after it, or there is only a title
+_BEFORE_A_NOUN = frozenset("""el la los las un una unos unas lo al del mi mis tu tus su sus nuestro
+nuestra nuestros nuestras este esta estos estas ese esa esos esas cada dicho dicha dichos dichas ningún
+ninguna algún alguna otro otra cualquier estimado estimada
+estimados estimadas querido querida queridos queridas the my your his her our their this that""".split())
+_TITLES = frozenset("""señor señora señores señoras señorita sr sra don doña d doctor doctora dr dra
+mr mrs ms miss sir madam""".split())
 _WORD = re.compile(r"\w+(?:[-_]\w+)*|\S")
 
 
@@ -37,6 +45,18 @@ def download() -> Path:
     for name in FILES:
         hf_hub_download(REPO, name, revision=REVISION, local_dir=model_dir())
     return model_dir()
+
+
+def _is_name(text: str, start: int, end: int) -> bool:
+    words = [m.group() for m in _WORD.finditer(text, start, end) if m.group()[0].isalpha()]
+    before = re.search(r"(\w+)\s+$", text[max(start - 20, 0):start])
+    after_article = bool(before) and before[1].lower() in _BEFORE_A_NOUN
+    while words and words[0].lower() in _BEFORE_A_NOUN:
+        after_article = True
+        del words[0]
+    while words and words[0].lower() in _TITLES:
+        del words[0]
+    return bool(words) and (not after_article or any(w[0].isupper() for w in words))
 
 
 class NameFinder:
@@ -63,7 +83,8 @@ class NameFinder:
         # The most certain wins an overlap: "Marta Ruiz" before "Marta"
         chosen: list[tuple[int, int, str]] = []
         for _, start, end, kind in sorted(found, reverse=True):
-            if all(end <= a or start >= b for a, b, _ in chosen):
+            if (kind != "PERSONA" or _is_name(text, start, end)) and all(
+                    end <= a or start >= b for a, b, _ in chosen):
                 chosen.append((start, end, kind))
         return tuple(sorted(chosen))
 

@@ -13,6 +13,11 @@ Entry format:
 
 ---
 
+## 2027-01-01 — A document that was anonymized before
+**Done:** `verify` rejected a PDF that already had labels, such as the output of a previous run ("180 word(s) that are not sensitive are missing"), although nothing was lost. The labels were taken out of the words of the output, but not of those of the source. Now they are taken out of both, and a word that is really lost is still reported.
+**Verified:** on a Raspberry Pi 4, `tests/test_hard_cases.py` passes (133 tests), with a new one that anonymizes a PDF twice and then takes out some words. Two invented PDFs of 3 pages, already anonymized, were rejected before and pass now. The rest of the tests run in CI. Not tested with real documents.
+**Next / open questions:** `verify` does not notice if a label of the source is missing in the output. The numbers of the labels start again in the second run, so a new `[PERSONA_1]` may not be the same person as an old one.
+
 ## 2027-01-01 — Card codes without their name, PDF layers and fewer words taken for names
 **Done:** (1) `CLAVE` also finds the code of a card without the word CVV: "el código de detrás", "los tres números del reverso", or after the card number and its expiry date. (2) What is in a PDF layer that is turned off is taken out (`documents/layers.py`); before, it was anonymized and became visible. (3) GLiNER took "El trabajador" or "Doctor" for people: now a person found by the model needs a capital letter after an article, and something more than a title.
 **Verified:** on a Raspberry Pi 4, 423 tests passed and 4 were skipped (they need the model), before the last small change to the filter. With the model's scores for the benchmark, asking only for people: 95 of 97 words hidden and 4 of 20 texts without data changed, the same 4 as with the rules alone. In 14 other invented texts, not seen while writing the filter, the model still took something for a person in 5. On that Raspberry Pi, GLiNER takes 20 s for a page of 3,000 characters and 1.3 GB of memory. Not tested with real documents.

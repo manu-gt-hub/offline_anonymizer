@@ -261,6 +261,26 @@ def test_verify_sees_the_text_that_a_redaction_took_out(tmp_path):
     assert any("missing" in e for e in verify.verify_file(target, source, RULES))
 
 
+def test_a_document_already_anonymized_can_be_anonymized_again(tmp_path):
+    first, second, third = (tmp_path / f"{n}.pdf" for n in "123")
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((50, 100), "Paga Ane Bengoetxea, con DNI 12345678Z, el lunes")
+        page.insert_text((50, 130), "Esta frase no tiene datos")
+        doc.save(first)
+    for source, target in ((first, second), (second, third)):
+        anonymize.anonymize_pdf(source, target, RULES)
+        assert verify.verify_file(target, source, RULES) == []
+    with pymupdf.open(third) as doc:
+        text = doc[0].get_text()
+        assert "[PERSONA_1]" in text and "[DNI_1]" in text and "no tiene datos" in text
+        # And words that are really lost are still seen
+        doc[0].add_redact_annot(pymupdf.Rect(50, 118, 110, 132))
+        doc[0].apply_redactions()
+        doc.saveIncr()
+    assert any("missing" in e for e in verify.verify_file(third, second, RULES))
+
+
 def test_a_value_split_between_two_lines_of_a_column(tmp_path):
     def draw(page):
         for y, left, right in ((100, "La vecina firma con su documento 41772",
